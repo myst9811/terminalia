@@ -13,7 +13,7 @@ from cricket.canvas import DARK, DIM, INK, PINK, SOFT, TEXT, VIOLET, YELLOW, Can
 from football.screen import KEY, NAMED, _copy, _open
 from rice import me
 
-from . import board, feed, graphics, moments, views
+from . import board, engine, feed, graphics, moments, views
 
 TABS = ("Boards", "Standings", "Rounds")
 HELP = ("enter, click   open", "esc  ⌫         back", "←  →  1-3     tabs, or moves in a game", "[  ]           other round",
@@ -31,7 +31,8 @@ class Loader(threading.Thread):
         self.events = self.tour = self.round = None
         self.standings, self.tour_id, self.round_id = [], None, None
         self.moments, self.ready, self.due = [], False, {}
-        self.watch, self.known = None, {}  # the game on screen; evaluations from the cloud by position
+        self.watch, self.known = None, {}  # the game on screen; evaluations by position
+        self.engine, self.engine_failed = None, False
 
     def watch_game(self, game_id):
         """The game whose evaluations to ask the cloud for, or None."""
@@ -91,7 +92,7 @@ class Loader(threading.Thread):
         if not round_id:
             return 3600
         found = feed.round(round_id)
-        self.ask_cloud(found)
+        self.evaluate(found)
         with self.change:
             if self.round_id != round_id:
                 return 0
@@ -100,23 +101,37 @@ class Loader(threading.Thread):
                 self.moments += moments.new(old, found, self.wanted)
         return (60 if feed.easy() else 5) if found["ongoing"] else 300
 
-    def ask_cloud(self, found):
-        """Live games come without evaluations, so the cloud is asked about one position of the
-        game on screen per update, its latest first, and what it said is kept for every board."""
+    def evaluate(self, found):
+        """Live games come without evaluations. For the game on screen, Stockfish looks at the
+        latest position and then earlier ones, about a second's worth per update; without
+        Stockfish, Lichess's cloud is asked about one. What comes back is kept for every board."""
         with self.change:
             watch, known = self.watch, dict(self.known)
         game = next((g for g in found["games"] if g["id"] == watch), None)
-        fen = feed.next_unknown(game, known) if game else None
-        if fen:
+        local = self.local_engine() if game else None
+        for _ in range(4 if local else 1):
+            fen = feed.next_unknown(game, known) if game else None
+            if not fen:
+                break
             try:
-                answer = feed.cloud_eval(fen)
+                answer = local.evaluate(fen) if local else feed.cloud_eval(fen)
+            except OSError:
+                self.engine, self.engine_failed = None, True  # Stockfish stopped: the cloud from now on
+                break
             except feed.Offline:
-                answer = ()  # not kept: asked again next time
-            if answer != ():
-                with self.change:
-                    self.known[feed.key(fen)] = known[feed.key(fen)] = answer
+                break  # not kept: asked again next time
+            with self.change:
+                self.known[feed.key(fen)] = known[feed.key(fen)] = answer
         for each in found["games"]:
             feed.apply_evals(each, known)
+
+    def local_engine(self):
+        if self.engine is None and not self.engine_failed and not feed.easy() and engine.find():
+            try:
+                self.engine = engine.Engine(movetime=250)
+            except OSError:
+                self.engine_failed = True
+        return self.engine
 
     def load_standings(self):
         with self.change:

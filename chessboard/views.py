@@ -288,6 +288,15 @@ def graph(moves, at, room):
     return out
 
 
+def known(moves, at):
+    """The latest move up to move number at whose evaluation is known, and its number; the bar
+    keeps showing it while the newest position is still being looked at."""
+    for i in range(min(at, len(moves)), 0, -1):
+        if moves[i - 1].get("eval") is not None or moves[i - 1].get("mate") is not None:
+            return moves[i - 1], i
+    return None, 0
+
+
 def shown(found, positions, at):
     """The pieces on the board at move at (None: live), the last move's squares, and at as a number."""
     end = len(found["moves"])
@@ -302,7 +311,7 @@ def game(found, positions, at, flip, wanted, now, loaded, room, height=None, pic
     """The large board with its evaluation bar and players, the moves beside it, then the graph."""
     moves, end = found["moves"], len(found["moves"])
     cells, last, at = shown(found, positions, at)
-    move = moves[at - 1] if at else None
+    move, measured = known(moves, at)
     top, bottom = ("w", "b") if flip else ("b", "w")
     left = [_full_side(found, top, wanted, now, loaded)]
     pixels = uses_pixels(room, height)
@@ -316,7 +325,8 @@ def game(found, positions, at, flip, wanted, now, loaded, room, height=None, pic
             row = row + [(" ",), ("██", "e8ecf8" if whites else LINE)]
         left.append(row)
     left.append(_full_side(found, bottom, wanted, now, loaded))
-    left.append([("  ",), (eval_text(move) or "", SOFT, True)])
+    older = f"  after move {(measured + 1) // 2}" if move and measured < at else ""
+    left.append([("  ",), (eval_text(move) or "", SOFT, True), (older, DIM)])
     board_room = 72 if pixels else 42
     side_room = room - board_room - 2
     tags = found.get("tags") or {}

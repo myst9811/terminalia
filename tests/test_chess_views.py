@@ -37,6 +37,14 @@ class PiecesTest(unittest.TestCase):
         self.assertGreater(views.share({"eval": 2.0, "mate": None}), 0.7)
         self.assertEqual(views.share({"eval": None, "mate": -2}), 0.0)
 
+    def test_the_bar_keeps_the_latest_known_evaluation(self):
+        moves = [{"san": s, "eval": e, "mate": None, "clock": None} for s, e in (("e4", 0.3), ("e5", None), ("Nf3", None))]
+        self.assertEqual(views.known(moves, 3), (moves[0], 1))  # nothing newer is known yet
+        self.assertEqual(views.known(moves, 1), (moves[0], 1))
+        self.assertEqual(views.known(moves, 0), (None, 0))
+        moves[2]["eval"] = 0.5
+        self.assertEqual(views.known(moves, 3), (moves[2], 3))
+
     def test_clock_runs_for_the_side_to_move(self):
         game = a_round()["games"][0]  # white to move, 905 s, 4 s thought before loading, loaded 2 s ago
         self.assertEqual(views.remaining(game, "w", NOW, NOW - 2), 899.0)

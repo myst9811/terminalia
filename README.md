@@ -318,6 +318,10 @@ evaluation swings by two pawns or more in one move. Any key skips them; in easy 
 | `home` `end`, `f` | First move and back to live, flip the board |
 | `o`, `r`, `?`, `q` | Open on Lichess, load again, help, close |
 
+Broadcasts carry no engine evaluation while a game is on, so the game you open is evaluated by
+Stockfish on your Mac (`brew install stockfish`; about a second of work every 5 seconds, only while a
+game is open, none in easy mode), or by Lichess's cloud without it.
+
 In Ghostty the large board shows real pieces, the cburnett set that Lichess and Wikipedia use
 (by Colin M.L. Burnett, CC BY-SA 3.0, see `chessboard/pieces/CREDITS.md`). Other terminals get them
 drawn in blocks, and `RICE_CHESS_IMAGES=0` does that in Ghostty too.
