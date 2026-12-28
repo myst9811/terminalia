@@ -1,0 +1,36 @@
+#!/opt/homebrew/bin/python3
+"""Top-level chess in the terminal, from Lichess's official broadcasts.
+
+  chess                 the events: live, upcoming and recent
+  chess candidates      opens the first live or upcoming event with that name
+  chess now             plain text (also when piped)
+  chess --check         where the players in ~/.config/rice/me.toml are playing
+"""
+import os
+import sys
+
+sys.pycache_prefix = os.path.expanduser("~/.cache/rice/python")  # keeps compiled files out of the repo
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+
+
+def main(args):
+    if args[:1] in (["-h"], ["--help"], ["help"]):
+        print(__doc__.strip())
+        return 0
+    if args == ["--check"]:
+        from chessboard import small
+        return small.check()
+    words = [word.lower() for word in args if word != "now"]
+    if args[:1] == ["now"] or not (sys.stdout.isatty() and sys.stdin.isatty()):
+        from chessboard import small
+        return small.now(words)
+    from chessboard import screen
+    screen.Screen(words).run()
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (KeyboardInterrupt, BrokenPipeError):
+        os._exit(0)

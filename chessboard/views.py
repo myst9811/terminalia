@@ -106,7 +106,7 @@ def _side(game, color, wanted, now, loaded, room):
     clock = clock_text(remaining(game, color, now, loaded))
     mine = names.followed(found["name"], wanted)
     label = (found["title"] + " " if found["title"] else "") + names.short(found["name"])
-    return clip([(label, PINK if mine else TEXT, mine)], room - width(clock)) + [(clock, PINK if to_move else SOFT, to_move)]
+    return clip([(label, PINK if mine else TEXT, mine)], room - width(clock) - 1) + [(" ",), (clock, PINK if to_move else SOFT, to_move)]
 
 
 def card_lines(game, wanted, now, loaded, chosen=False):
@@ -154,7 +154,7 @@ def grid(found, wanted, now, room, chosen=0):
 def events(data, now, room):
     if not data:
         return [([("Loading the events…", SOFT)], None)]
-    out, name_room = [], max(room - 44, 12)
+    out, name_room = [], min(max(room - 44, 12), 50)  # names stay near the rest in wide windows
     for title, key in (("Live", "live"), ("Upcoming", "upcoming"), ("Recent", "recent")):
         if not data.get(key):
             continue
