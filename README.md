@@ -12,7 +12,7 @@ plugin manager, so the shell starts in about 30 ms.
 **Contents:** [Keys](#keys) · [Scenery](#scenery) · [Look](#look) · [Ribbon](#ribbon) ·
 [Hover and click](#hover-and-click) · [Tab lists](#tab-lists) · [Clearing](#clearing) ·
 [Prompt and commands](#prompt-and-commands) · [Projects and dashboard](#projects-and-dashboard) · [Greetings](#greetings) · [Logo](#logo) ·
-[Music](#music) · [Cricket](#cricket) · [Easy mode](#easy-mode) · [App hotkeys](#app-hotkeys) · [Setup](#setup) · [Change it or turn it off](#change-it-or-turn-it-off) ·
+[Music](#music) · [Football](#football) · [Cricket](#cricket) · [Easy mode](#easy-mode) · [App hotkeys](#app-hotkeys) · [Setup](#setup) · [Change it or turn it off](#change-it-or-turn-it-off) ·
 [Files](#files) · [Credits](#credits)
 
 ## Keys
@@ -173,6 +173,7 @@ never waits for it.
 | `dash` | Dashboard |
 | `music` | [What is playing](#music), with lyrics |
 | `cricket` | [Cricket scores](#cricket) |
+| `football` | [Football](#football): your clubs, today's matches, tables |
 | `easy` | [Easy mode](#easy-mode), to save battery |
 
 Gray suggestions from your history appear as you type, and commands are colored as you write them.
@@ -255,6 +256,37 @@ others confirm is used. If it is still a little off, shift it with `[` and `]`.
 macOS has no official way to read what is playing, so this uses the private one that fastfetch uses too. An update of
 macOS could break it. A small helper (about 30 MB) waits for macOS to report a change and uses no
 processor time until then. While a song plays, the full view takes about 15% of one processor core, and nothing when paused or hidden.
+
+## Football
+
+Your clubs from `~/.config/rice/me.toml` (here FC Barcelona, Chelsea and Manchester City), from
+ESPN's public feed, like the cricket scores.
+
+| Where | How |
+|---|---|
+| Any folder | `football`, or `football barca` for one club |
+| Scripts | `football now` prints plain text, and so does `football \| cat` |
+| Profile | `football --check` says whether your clubs and leagues are known |
+
+It opens on your club's live match, otherwise on **My clubs**: a card per club with its league
+position, form, last result and next match with a countdown. **Today** lists the matches in your
+leagues and any cup your clubs play in, **Tables** the leagues with your clubs marked, **News**
+headlines about your clubs first.
+
+A goal for one of your clubs sweeps across in the club's colors, a goal against gets a short
+banner, and red cards, missed penalties and full time a small one. Any key skips them; in easy
+mode there are none.
+
+| Key | What it does |
+|---|---|
+| `←` `→` or `1` to `5` | Switch tabs |
+| `↑` `↓` or the mouse | Move and scroll; `enter` or a click opens |
+| `[` `]` | Another of your clubs' live matches, or another league's table |
+| `o`, `r`, `?`, `q` | Open on ESPN, load again, help, close |
+
+A live match loads every 15 seconds, your clubs every 30 while one plays, otherwise every 10
+minutes. What was loaded is kept in `~/.cache/rice/football`, so it opens at once and still
+shows the last scores offline. The feed needs no account, but it is not an official service.
 
 ## Cricket
 
@@ -481,6 +513,7 @@ This is a personal setup, made for macOS on Apple silicon with Ghostty 1.3.
 | `bin/` | `scene`, `film`, `proj`, `deck` (the dashboard), `music`, `cricket`, `easy`, `greet` and helpers |
 | `rice/` | Your profile and the greetings (Python, nothing to install) |
 | `cricket/` | The cricket scores: loading, layout and the screen (Python, nothing to install) |
+| `football/` | The football scores (Python, nothing to install) |
 | `music/` | The helper that hears from macOS what is playing |
 | `src/` | C programs that fill the ribbon, show the music, animate the logo and pack films |
 | `karabiner/`, `btop/`, `fastfetch/`, `gitter/` | Hotkeys, system monitor, dashboard info and git |
