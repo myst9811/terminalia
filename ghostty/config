@@ -71,4 +71,4 @@ keybind = cmd+r=text:\x1b[9019~
 
 # ---- Every window starts in tmux, for the ribbon ----
 # Delete this line to get plain windows back.
-command = /Users/juxtar/dotfiles/bin/window
+command = /Users/shannensaikia/dotfiles/bin/window
