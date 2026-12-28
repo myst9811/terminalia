@@ -1,0 +1,78 @@
+#!/opt/homebrew/bin/python3
+"""A short hello when you come back to the terminal.
+
+  greet                     a line now, to try it
+  greet --check             says whether ~/.config/rice/me.toml is all right
+
+Used by zsh/greet.zsh:
+  greet --away SECONDS [--first-today]
+"""
+import datetime
+import json
+import os
+import random
+import sys
+
+sys.pycache_prefix = os.path.expanduser("~/.cache/rice/python")  # keeps compiled files out of the repo
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+from rice import greet, me  # noqa: E402
+
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "rice")
+RECENT = os.path.join(STATE, "greet.json")  # the last lines shown, newest first
+BREAK = os.path.join(STATE, "greet-break")  # break_minutes in seconds, for zsh to read cheaply
+GRAY, PINK, END = "\033[90m", "\033[35m", "\033[0m"
+
+
+def paint(line, name):
+    if os.environ.get("NO_COLOR"):
+        return line
+    return GRAY + (line.replace(name, PINK + name + GRAY) if name else line) + END
+
+
+def write(path, text):
+    os.makedirs(STATE, exist_ok=True)
+    with open(path + ".new", "w") as handle:
+        handle.write(text)
+    os.replace(path + ".new", path)
+
+
+def read_recent():
+    try:
+        with open(RECENT) as handle:
+            lines = json.load(handle)
+        return [line for line in lines if isinstance(line, str)] if isinstance(lines, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def main(args):
+    if args[:1] in (["-h"], ["--help"], ["help"]):
+        print(__doc__.strip())
+        return 0
+    profile, problems = me.load()
+    write(BREAK, str(profile["greet"]["break_minutes"] * 60))
+    if args == ["--check"]:
+        for problem in problems:
+            print("greet: " + problem)
+        if not problems:
+            print(f"greet: {me.PATH} is all right")
+        return 1 if problems else 0
+    away, first_today = 0, "--first-today" in args
+    rest = [arg for arg in args if arg != "--first-today"]
+    if rest[:1] == ["--away"] and len(rest) == 2 and rest[1].isdigit():
+        away = int(rest[1])
+    elif rest:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    recent = read_recent()
+    lines, key = greet.choose(profile, datetime.datetime.now(), away, first_today, recent, random.Random())
+    print("\n".join(paint(line, profile["name"]) for line in lines))
+    write(RECENT, json.dumps(([key] + [line for line in recent if line != key])[:greet.REMEMBER]))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (KeyboardInterrupt, BrokenPipeError):
+        os._exit(0)
