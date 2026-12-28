@@ -94,6 +94,7 @@ alias v=nvim vim=nvim
 
 # ---- Prompt ----
 source ${${(%):-%x}:A:h}/prompt.zsh
+source ${${(%):-%x}:A:h}/greet.zsh
 
 # ---- Animations and list hovering ----
 if [[ $TERM_PROGRAM == (ghostty|tmux) ]]; then
