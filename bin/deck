@@ -8,6 +8,11 @@ else
   cols=$(tput cols) rows=$(tput lines)
 fi
 
+# A dashboard whose info window was closed is built again from scratch, not shown as it is.
+if tmux has-session -t '=dash' 2>/dev/null && ! tmux list-panes -s -t '=dash' -F '#{pane_start_command}' | grep -q deck-info; then
+  tmux kill-session -t '=dash'
+fi
+
 # The session can have more windows, so look for the window with the dashboard in it.
 find_window() { tmux list-panes -s -t '=dash' -F '#{window_id} #{pane_start_command}' 2>/dev/null | awk '/deck-(info|btop)/ { print $1; exit }'; }
 if [ -z "$(find_window)" ]; then
