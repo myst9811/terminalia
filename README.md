@@ -11,7 +11,7 @@ plugin manager, so the shell starts in about 30 ms.
 
 **Contents:** [Keys](#keys) · [Scenery](#scenery) · [Look](#look) · [Ribbon](#ribbon) ·
 [Hover and click](#hover-and-click) · [Tab lists](#tab-lists) · [Clearing](#clearing) ·
-[Prompt and commands](#prompt-and-commands) · [Projects and dashboard](#projects-and-dashboard) · [Logo](#logo) ·
+[Prompt and commands](#prompt-and-commands) · [Projects and dashboard](#projects-and-dashboard) · [Greetings](#greetings) · [Logo](#logo) ·
 [Music](#music) · [Cricket](#cricket) · [Easy mode](#easy-mode) · [App hotkeys](#app-hotkeys) · [Setup](#setup) · [Change it or turn it off](#change-it-or-turn-it-off) ·
 [Files](#files) · [Credits](#credits)
 
@@ -182,6 +182,24 @@ Scripts, pipes and coding agents still get the real `ls` and `cat`.
 
 - **Projects** (`ctrl+b`, then `f`): lists the git repositories on your Desktop and opens the one you pick in its own tmux session, which keeps running when you switch away.
 - **Dashboard** (`dash`): system info with the moving [logo](#logo), [music](#music) with lyrics, a shell, btop and the [cricket](#cricket) scores. Music, btop and cricket stop while nobody is looking at them. In a small window they get windows of their own.
+
+## Greetings
+
+When you come back after 30 minutes away from every terminal, a short line greets you above
+the prompt: mostly warm, gently cheeky late at night, and now and then one of your own quotes.
+
+| When | For example |
+|---|---|
+| First terminal of the day | "Good morning, Shannen." |
+| Away more than 3 hours | "Welcome back, Shannen. You were away 4 hours." |
+| Between midnight and 5 | "2 a.m. again, Shannen? Bold." |
+
+The prompt never waits for it: a new shell only compares two times, and the line is chosen in
+the background. Nothing is shown in Neovim's terminal, over SSH or in the dashboard.
+
+Your name, how long a break is, how often each kind comes, your quotes and your own lines are
+in `~/.config/rice/me.toml`; copy `me.example.toml` to start. `greet` shows a line now, and
+`greet --check` says whether the file is all right.
 
 ## Logo
 
@@ -433,6 +451,7 @@ This is a personal setup, made for macOS on Apple silicon with Ghostty 1.3.
 | Everything that moves | `easy` |
 | Scenery | `scene off` |
 | Clear animations | Put `RICE_ANIMATE=0` in `~/.zshrc` |
+| Greetings | Put `RICE_GREET=0` in `~/.zshrc`, or change `~/.config/rice/me.toml` |
 | Prompt, commands and lists | Delete the `source` line in `~/.zshrc` |
 | Ribbon and tmux in every window | Delete the `command` line in `ghostty/config` |
 | Glow strength | `STRENGTH` in `ghostty/shaders/bloom.glsl` |
@@ -459,7 +478,8 @@ This is a personal setup, made for macOS on Apple silicon with Ghostty 1.3.
 | `tmux/` | Ribbon, splits and keys |
 | `nvim/` | Neovim: `lua/rice` is written for this setup, `lua/plugins` sets up the plugins |
 | `zsh/` | Prompt, commands, hovering, Tab lists and clear animations |
-| `bin/` | `scene`, `film`, `proj`, `deck` (the dashboard), `music`, `cricket`, `easy` and helpers |
+| `bin/` | `scene`, `film`, `proj`, `deck` (the dashboard), `music`, `cricket`, `easy`, `greet` and helpers |
+| `rice/` | Your profile and the greetings (Python, nothing to install) |
 | `cricket/` | The cricket scores: loading, layout and the screen (Python, nothing to install) |
 | `music/` | The helper that hears from macOS what is playing |
 | `src/` | C programs that fill the ribbon, show the music, animate the logo and pack films |
