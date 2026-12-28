@@ -4,6 +4,8 @@ import time
 from cricket.canvas import BLUE, DARK, DIM, INK, LINE, PINK, SOFT, TEXT, VIOLET, blend, fit, width
 from football.views import clip, countdown, when
 
+from rice.ui import LIVE, section
+
 from . import board, moments, players as names
 
 GLYPHS = {"K": "♚", "Q": "♛", "R": "♜", "B": "♝", "N": "♞", "P": "♟"}
@@ -70,8 +72,13 @@ def day(moment):
     return time.strftime("%a %-d %b", time.localtime(moment)) if moment else ""
 
 
-def _title(name):
-    return ([(name, VIOLET, True)], None)
+def _title(name, room=60, note=""):
+    return (section(name, room, note), None)
+
+
+def _empty(title, detail=""):
+    """The screen shows this centred: ui.empty."""
+    return [([], ("empty", title, detail))]
 
 
 def _last_move(game):
@@ -168,7 +175,7 @@ def card_lines(game, wanted, now, loaded, chosen=False):
         state = [(SHOWN[game["status"]], PINK, True)]
     else:
         state = [(eval_text(_last_move(game)) or "live" if game["last"] else "not started", SOFT)]
-    lines.append(clip([("▸ " if chosen else "", PINK, True)] + state + [(f"  board {game['board']}", DIM)], CARD))
+    lines.append(clip(state + [(f"  board {game['board']}", DIM)], CARD))
     return lines
 
 
@@ -181,7 +188,7 @@ def order(found, wanted):
 def grid(found, wanted, now, room, chosen=0):
     games = order(found, wanted) if found else []
     if not games:
-        return [([("No games in this round yet.", SOFT)], None)]
+        return _empty("No games in this round yet", (found or {}).get("name", ""))
     per = max(1, min(len(games), (room + GAP) // (CARD + GAP)))
     out = []
     for at in range(0, len(games), per):
@@ -200,16 +207,17 @@ def grid(found, wanted, now, room, chosen=0):
 # ---- Lists ----
 def events(data, now, room):
     if not data:
-        return [([("Loading the events…", SOFT)], None)]
+        return _empty("Loading the events…")
     out, name_room = [], min(max(room - 44, 12), 50)  # names stay near the rest in wide windows
     for title, key in (("Live", "live"), ("Upcoming", "upcoming"), ("Recent", "recent")):
         if not data.get(key):
             continue
-        out.append(_title(title))
+        count = len(data[key])
+        out.append(_title(title, room, f"{count} event" + ("s" if count != 1 else "")))
         for found in data[key]:
             current = found["round"]
             if key == "live":
-                mark = ("● ", PINK)
+                mark = ("● ", LIVE)
                 state = (f"{current['name']} · live", PINK) if current["ongoing"] else \
                     (f"{current['name']} · {countdown(current['starts'], now) or 'today'}", SOFT)
             else:
@@ -218,18 +226,18 @@ def events(data, now, room):
             out.append((clip([mark, (fit(found["name"], name_room).ljust(name_room), TEXT, key == "live"), ("  ",),
                               (fit(found["location"], 16).ljust(16), DIM), ("  ",), state], room), ("event", found)))
         out.append(([], None))
-    return out or [([("No elite events right now.", SOFT)], None)]
+    return out or _empty("No elite events right now", "Elite and major events appear here when Lichess broadcasts them")
 
 
 def parts(tour, room):
-    out = [_title(tour["group"] or tour["name"]), ([("Choose a part:", SOFT)], None)]
+    out = [_title(tour["group"] or tour["name"], room, "choose a part"), ([], None)]
     out += [(clip([("  ",), (name, TEXT)], room), ("part", part)) for part, name in tour["parts"]]
     return out
 
 
 def standings(rows, wanted, room):
     if not rows:
-        return [([("No standings yet.", SOFT)], None)]
+        return _empty("No standings yet", "They appear after the first round")
     name_room = min(max(room - 40, 12), 30)
     out = [(clip([("   #  ", DIM), ("Player".ljust(name_room), DIM), ("  Fed   Rating  Pts   G   Perf", DIM)], room), None),
            ([], None)]
@@ -245,7 +253,7 @@ def standings(rows, wanted, room):
 
 def rounds(tour, now, room):
     if not tour or not tour["rounds"]:
-        return [([("No rounds yet.", SOFT)], None)]
+        return _empty("No rounds yet")
     out = []
     for found in tour["rounds"]:
         if found["ongoing"]:

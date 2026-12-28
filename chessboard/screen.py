@@ -10,8 +10,8 @@ import time
 import tty
 
 from cricket.canvas import DARK, DIM, INK, PINK, SOFT, TEXT, VIOLET, YELLOW, Canvas, paint, pill, width
-from football.screen import KEY, NAMED, _copy, _open
-from rice import me
+from football.screen import _copy, _open
+from rice import me, ui
 
 from . import board, engine, feed, graphics, moments, views
 
@@ -193,7 +193,7 @@ class Screen:
         self.level, self.tab, self.picked, self.scroll = "events", 0, 0, 0
         self.part_chosen = self.help = self.chosen = self.flip = False
         self.game_id, self.at, self.positions = None, None, {}
-        self.shown, self.spots, self.selected, self.targets = [], [], None, []
+        self.shown, self.spots, self.selected, self.targets, self.hits, self.base = [], [], None, [], {}, None
         self.pictures = False  # whether the terminal shows the pieces as pictures; known once it runs
 
     def wake(self):
@@ -238,16 +238,24 @@ class Screen:
         if self.shown and (len(self.shown), len(self.shown[0])) != (canvas.h, canvas.w):
             self.shown = []
             sys.stdout.write("\033[0m\033[2J")
-        self.spots = []
+        self.spots, self.hits = [], {}
         with self.loader.change:
             top = self.header(canvas)
-            self.body(canvas, top, canvas.h - 2, self.lines(canvas.w - 4, canvas.h))
+            self.body(canvas, top, canvas.h - 2, self.lines(canvas.w - 6, canvas.h))
             self.place_pieces(canvas, top)
             self.footer(canvas)
             if self.help:
                 self.help_box(canvas)
-        self.show(canvas)
+        self.base = canvas
+        self.show(self.pulsed(canvas))
         return canvas
+
+    def pulsed(self, canvas):
+        """A copy with the live dots at this moment of their breath; none in easy mode."""
+        copy = _copy(canvas)
+        if not feed.easy():
+            ui.pulse(copy, time.time())
+        return copy
 
     def show(self, canvas):
         sys.stdout.write(paint(canvas.rows, self.shown))
@@ -255,55 +263,52 @@ class Screen:
         self.shown = canvas.rows
 
     def header(self, canvas):
+        """Row 0: the headline with its badge. Row 1: the tabs of an event. Gives the first free row."""
         load = self.loader
-        x = canvas.line(2, 0, pill("Chess", INK, PINK))
         if self.level == "events":
-            canvas.put(x + 2, 0, "elite and major events, from Lichess", DIM)
+            live = len((load.events or {}).get("live", []))
+            ui.headline(canvas, 0, "Chess", "elite and major events, from Lichess", ui.badge(f"{live} LIVE", "live") if live else None)
             return 2
-        tour = load.tour
+        tour, current = load.tour, load.round
         title = (tour["group"] or tour["name"]) if tour else "…"
-        if tour and tour["group"] and len(tour["parts"]) > 1:  # the part on its own, not the group again
-            title += "  ·  " + next((name for part, name in tour["parts"] if part == tour["id"]), tour["name"])
-        canvas.put(x + 2, 0, title, TEXT, True, room=canvas.w - x - 4)
+        part = next((name for p, name in tour["parts"] if p == tour["id"]), "") if tour and len(tour["parts"]) > 1 else ""
         if self.level == "game":
             found = self.game()
             if found:
-                canvas.put(2, 1, f"Board {found['board']}  ·  {found['white']['name']} v {found['black']['name']}"
-                                 f"  ·  {load.round['name']}", SOFT, room=canvas.w - 4)
-            return 3
-        x = 2
-        for i, name in enumerate(TABS):
-            label = f"{i + 1} {name}"
-            end = canvas.line(x, 1, pill(label, INK, PINK) if i == self.tab else pill(label, SOFT, DARK, bold=False))
-            self.spots.append((x, end, 1, ("tab", i)))
-            x = end + 1
-        if load.round:
-            canvas.put(x + 2, 1, load.round["name"] + ("  live" if load.round["ongoing"] else ""),
-                       PINK if load.round["ongoing"] else SOFT)
+                state = found["status"]
+                mark = ui.badge("LIVE", "live") if state == "*" else ui.badge(views.SHOWN[state], "done")
+                ui.headline(canvas, 0, f"{found['white']['name']} v {found['black']['name']}",
+                            f"Board {found['board']} · {current['name']} · {title}", mark)
+            return 2
+        mark = None
+        if current:
+            mark = ui.badge("LIVE", "live") if current["ongoing"] else ui.badge(current["name"].upper(), "soon")
+        ui.headline(canvas, 0, title, part, mark)
+        ui.tabs(canvas, 1, TABS, self.tab, self.spots)
         return 3
 
     def lines(self, room, height=None):
         load, moment = self.loader, time.time()
         if not load.ready:
-            return [([("Loading…", SOFT)], None)]
+            return [([], ("empty", "Loading…", ""))]
         if self.level == "events":
             return views.events(load.events, moment, room)
         if self.level == "event":
             if not load.tour:
-                return [([("Loading the event…", SOFT)], None)]
+                return [([], ("empty", "Loading the event…", ""))]
             if len(load.tour["parts"]) > 1 and not self.part_chosen:
                 return views.parts(load.tour, room)
             if self.tab == 0:
                 if not load.round:
-                    return [([("Loading the round…", SOFT)], None)]
+                    return [([], ("empty", "Loading the round…", ""))]
                 self.picked %= max(len(load.round["games"]), 1)
-                return views.grid(load.round, self.wanted, moment, room, self.picked)
+                return views.grid(load.round, self.wanted, moment, room)
             if self.tab == 1:
                 return views.standings(load.standings, self.wanted, room)
             return views.rounds(load.tour, moment, room)
         found = self.game()
         if not found:
-            return [([("This game is not in the round any more.", SOFT)], None)]
+            return [([], ("empty", "This game is not in the round any more", "esc goes back to the boards"))]
         return views.game(found, self.replay(found), self.at, self.flip, self.wanted, moment, load.round["loaded"], room, height,
                           self.pictures)
 
@@ -315,7 +320,12 @@ class Screen:
                                           or self.tab == 2)
 
     def body(self, canvas, top, bottom, lines):
+        """Lines from column 3; the pointer on the picked row or board; the scrollbar."""
         room = max(bottom - top, 1)
+        if len(lines) == 1 and lines[0][1] and lines[0][1][0] == "empty":
+            self.selected, self.targets = None, []
+            ui.empty(canvas, top, bottom, lines[0][1][1], lines[0][1][2])
+            return
         targets = [i for i, (_, target) in enumerate(lines) if target] if self.listing() else []
         self.selected, self.targets = None, [lines[i][1] for i in targets]
         if targets:
@@ -324,23 +334,35 @@ class Screen:
             self.selected = lines[at][1]
             self.scroll = min(self.scroll, at) if at < self.scroll + room else at - room + 1
         self.scroll = min(max(self.scroll, 0), max(len(lines) - room, 0))
+        grid = self.level == "event" and self.tab == 0 and not self.listing()
+        chosen = self.games()[self.picked % len(self.games())]["id"] if grid and self.games() else None
+        block = []
         for y, (parts, target) in enumerate(lines[self.scroll:self.scroll + room]):
-            row = top + y
-            end = canvas.line(2, row, parts, room=canvas.w - 4)
-            if targets and self.scroll + y == targets[self.picked]:
-                canvas.fill(1, row, canvas.w - 2, DARK)
+            row, index = top + y, self.scroll + y
+            end = canvas.line(3, row, parts, room=canvas.w - 5)
             if target:
-                self.spots.append((2, end, row, target))
+                self.spots.append((3, end, row, target))
+            if targets and index in targets:
+                self.hits[row] = targets.index(index)
+            if targets and index == targets[self.picked]:
+                ui.pointer(canvas, row)
+            if chosen and target and target[0] == "columns" and chosen in target[1]:
+                block.append((row, 3 + target[1].index(chosen) * target[2] - 2))  # in the gap before the board
+            elif chosen and target == ("game", chosen):
+                block.append((row, 1))
+        if block:
+            ui.pointer_block(canvas, block[0][1], block[0][0], len(block), views.CARD + 2)
+        ui.scrollbar(canvas, top, room, len(lines), self.scroll)
 
     def place_pieces(self, canvas, top):
         """Writes the placeholders that show each piece's picture over its square of the large board."""
         found = self.game() if self.level == "game" and self.pictures and not self.scroll else None
-        if not found or not views.uses_pixels(canvas.w - 4, canvas.h):
+        if not found or not views.uses_pixels(canvas.w - 6, canvas.h):
             return
         cells, _, _ = views.shown(found, self.replay(found), self.at)
         down, across = views.board_origin()
         for (f, r), piece in cells.items():
-            x0 = 2 + across + graphics.WIDE * (7 - f if self.flip else f)
+            x0 = 3 + across + graphics.WIDE * (7 - f if self.flip else f)
             y0 = top + down + graphics.TALL * (r if self.flip else 7 - r)
             for row in range(graphics.TALL):
                 for col in range(graphics.WIDE):
@@ -349,15 +371,12 @@ class Screen:
                         canvas.rows[y0 + row][x0 + col] = (graphics.cell(row, col), graphics.color(piece), bg, False)
 
     def footer(self, canvas):
-        y = canvas.h - 1
-        keys = {"events": "↑↓ move  enter open  o Lichess  ? help  q close",
-                "event": "1-3 tabs  [ ] rounds  enter open  esc back  ? help",
-                "game": "←→ moves  home end  f flip  o Lichess  esc back  ? help"}[self.level]
-        canvas.put(2, y, keys, DIM, room=canvas.w - 24)
+        keys = {"events": (("↑↓", "move"), ("enter", "open"), ("o", "Lichess"), ("?", "help"), ("q", "close")),
+                "event": (("↑↓", "move"), ("enter", "open"), ("1-3", "tabs"), ("[ ]", "rounds"), ("esc", "back"), ("?", "help")),
+                "game": (("←→", "moves"), ("home end", "first, live"), ("f", "flip"), ("o", "Lichess"), ("esc", "back"),
+                         ("?", "help"))}[self.level]
         since = feed.state["offline"]
-        if since:
-            note = f"offline, {max(int((time.time() - since) // 60), 1)} min old"
-            canvas.put(canvas.w - 2 - width(note), y, note, YELLOW)
+        ui.footer(canvas, keys, f"offline, {max(int((time.time() - since) // 60), 1)} min old" if since else None)
 
     def help_box(self, canvas):
         w, h = max(width(line) for line in HELP) + 6, len(HELP) + 4
@@ -393,19 +412,28 @@ class Screen:
             return ["q"]
         if data.endswith(b"\x1b") and select.select([sys.stdin], [], [], 0.03)[0]:
             data += os.read(sys.stdin.fileno(), 4096)
-        found = []
-        for m in KEY.finditer(data):
-            if m.group(1):
-                found.append((int(m.group(1)), int(m.group(2)) - 1, int(m.group(3)) - 1, m.group(4) == b"M"))
-            elif m.group(6):
-                last = m.group(6).decode()
-                found.append(NAMED.get(m.group(5).decode() + last if last == "~" else last, ""))
-            elif m.group(7):
-                found.append("back")
-            else:
-                found.append({b"\r": "enter", b"\n": "enter", b"\t": "right", b"\x03": "q", b"\x7f": "back"}.get(
-                    m.group(8), m.group(8).decode("latin-1")))
-        return found
+        return [{"esc": "back", "ctrl-c": "q", "tab": "right"}.get(k, k) if isinstance(k, str) else k for k in ui.parse_keys(data)]
+
+    def hover(self, x, y):
+        """The mouse moved: the pointer goes to the row or board under it."""
+        if y in self.hits:
+            self.picked = self.hits[y]
+            return
+        for x0, x1, row, target in self.spots:
+            if row == y and x0 <= x < x1 and target[0] in ("columns", "game"):
+                game_id = target[1][min((x - x0) // target[2], len(target[1]) - 1)] if target[0] == "columns" else target[1]
+                ids = [g["id"] for g in self.games()]
+                if game_id in ids:
+                    self.picked = ids.index(game_id)
+                return
+
+    def set_tab(self, tab):
+        """Rounds opens with the pointer on the round on screen; the others at the top."""
+        self.tab, self.picked, self.scroll = tab, 0, 0
+        tour = self.loader.tour
+        if tab == 2 and tour:
+            ids = [r["id"] for r in tour["rounds"]]
+            self.picked = ids.index(self.loader.round_id) if self.loader.round_id in ids else 0
 
     def back(self):
         """False when there is nothing to go back to."""
@@ -438,7 +466,7 @@ class Screen:
     def activate(self, target):
         kind, value = target[0], target[1]
         if kind == "tab":
-            self.tab, self.picked, self.scroll = value, 0, 0
+            self.set_tab(value)
         elif kind == "event":
             self.open_event(value)
         elif kind == "part":
@@ -467,7 +495,9 @@ class Screen:
             return True
         if isinstance(key, tuple):
             button, x, y, down = key
-            if button in (64, 65):
+            if button in (32, 35):  # the mouse moved
+                self.hover(x, y)
+            elif button in (64, 65):
                 self.move(-3 if button == 64 else 3, wheel=True)
             elif button == 0 and down:
                 for x0, x1, row, target in self.spots:
@@ -493,13 +523,13 @@ class Screen:
                 self.step(delta)
             elif self.level == "event" and self.part_chosen or self.level == "event" and self.loader.tour \
                     and len(self.loader.tour["parts"]) <= 1:
-                self.tab, self.picked, self.scroll = (self.tab + delta) % len(TABS), 0, 0
+                self.set_tab((self.tab + delta) % len(TABS))
         elif key in ("home", "g") and self.level == "game":
             self.at = 0
         elif key in ("end", "G") and self.level == "game":
             self.at = None
         elif key and key in "123" and self.level == "event":
-            self.tab, self.picked, self.scroll = int(key) - 1, 0, 0
+            self.set_tab(int(key) - 1)
         elif key in ("[", "]") and self.level in ("event", "game"):
             self.other_round(-1 if key == "[" else 1)
             self.level = "event"
@@ -529,6 +559,16 @@ class Screen:
             self.scroll += step
 
     # ---- Running ----
+    def wait(self, stdin, longest):
+        """Waits for a key or the loader. Live dots breathe meanwhile: only they are redrawn."""
+        breathing = self.base is not None and not feed.easy() and ui.pulsing(self.base)
+        deadline = time.time() + longest
+        while True:
+            ready = select.select([stdin, self.read_end], [], [], min(0.12, deadline - time.time()) if breathing else longest)[0]
+            if ready or not breathing or time.time() >= deadline:
+                return ready
+            self.show(self.pulsed(self.base))
+
     def run(self):
         self.loader.start()
         stdin, saved = sys.stdin.fileno(), termios.tcgetattr(sys.stdin.fileno())
@@ -538,7 +578,7 @@ class Screen:
         signal.set_wakeup_fd(self.write_end, warn_on_full_buffer=False)
         try:
             tty.setcbreak(stdin)
-            sys.stdout.write("\033[?1049h\033[?25l\033[?1000h\033[?1006h\033[2J")
+            sys.stdout.write("\033[?1049h\033[?25l\033[?1000h\033[?1003h\033[?1006h\033[2J")
             try:
                 if graphics.supported():
                     sys.stdout.write(graphics.send_all(bool(os.environ.get("TMUX"))))
@@ -558,7 +598,7 @@ class Screen:
                     continue  # draw the screen again over the banner
                 # Clocks tick every second while a round is live and on screen.
                 ticking = self.level != "events" and self.loader.round and self.loader.round["ongoing"]
-                ready = select.select([stdin, self.read_end], [], [], 1 if ticking else 30 - time.time() % 30)[0]
+                ready = self.wait(stdin, 1 if ticking else 30 - time.time() % 30)
                 if self.read_end in ready:
                     try:
                         os.read(self.read_end, 4096)
@@ -572,7 +612,7 @@ class Screen:
             try:
                 if self.pictures:
                     sys.stdout.write(graphics.forget(bool(os.environ.get("TMUX"))))
-                sys.stdout.write("\033[0m\033[?1000l\033[?1006l\033[?25h\033[?1049l")
+                sys.stdout.write("\033[0m\033[?1000l\033[?1003l\033[?1006l\033[?25h\033[?1049l")
                 sys.stdout.flush()
                 termios.tcsetattr(stdin, termios.TCSADRAIN, saved)
             except OSError:  # the terminal is already gone, as when its window closes

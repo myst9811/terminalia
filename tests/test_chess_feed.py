@@ -33,6 +33,14 @@ class EventsTest(unittest.TestCase):
         self.assertEqual(tour["parts"], [("A1", "Rapid | Open | Boards 1-30"), ("A2", "Rapid | Women")])
         self.assertEqual((tour["rounds"][0]["finished"], tour["rounds"][1]["ongoing"], tour["rounds"][2]["starts"]), (True, True, 3))
 
+    def test_a_finished_event_opens_on_its_last_round(self):
+        done = copy.deepcopy(TOUR)
+        for found in done["rounds"]:
+            found.update(finished=True, ongoing=None)
+        done["defaultRoundId"] = "R10"  # Lichess points a finished event at its first round
+        self.assertEqual(feed.parse_tour(done)["default"], "R12")
+        self.assertEqual(feed.parse_tour(TOUR)["default"], "R11")  # the round being played
+
     def test_missing_fields_do_not_crash(self):
         self.assertEqual(feed.parse_events({}), {"live": [], "upcoming": [], "recent": []})
         self.assertEqual(feed.parse_tour({})["rounds"], [])
