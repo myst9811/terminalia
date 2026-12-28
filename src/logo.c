@@ -8,6 +8,8 @@
 // Ghostty shows real pixels in text cells (the kitty graphics protocol). Frames go
 // through shared memory, so nothing is written to disk. In easy mode the logo stands
 // still, and terminals without this protocol get the ghost from fastfetch/art.
+// With fastfetch/logo.gif there, that animation plays instead of the neon sign: once, then its
+// first frame; on the dashboard again every GLINT_EVERY seconds.
 #include <ImageIO/ImageIO.h>
 #include <dispatch/dispatch.h>
 #include <fcntl.h>
@@ -406,6 +408,46 @@ static void name_of(int n, char *out) { snprintf(out, 32, "/rice-%d-%d", getpid(
 // Ghostty removes a frame once it has read it. Where nobody reads (a hidden pane), we do.
 static void sweep(void) { char name[32]; for (int i = 0; i < RING; i++) { name_of(i, name); shm_unlink(name); } }
 
+// ---- A GIF instead of the neon sign ----
+static unsigned char **gif; // its frames at the size of the logo, dark pixels see-through
+static int gif_n;
+static float gif_step = .08f; // seconds a frame
+
+static int load_gif(const char *path) {
+  CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)path, (CFIndex)strlen(path), false);
+  CGImageSourceRef src = url ? CGImageSourceCreateWithURL(url, NULL) : NULL;
+  if (url) CFRelease(url);
+  if (!src || (gif_n = (int)CGImageSourceGetCount(src)) < 1) { if (src) CFRelease(src); return -1; }
+  CFDictionaryRef props = CGImageSourceCopyPropertiesAtIndex(src, 0, NULL);
+  if (props) {
+    CFDictionaryRef g = CFDictionaryGetValue(props, kCGImagePropertyGIFDictionary);
+    CFNumberRef d = g ? CFDictionaryGetValue(g, kCGImagePropertyGIFUnclampedDelayTime) : NULL;
+    float v;
+    if (d && CFNumberGetValue(d, kCFNumberFloatType, &v) && v > .01f) gif_step = v;
+    CFRelease(props);
+  }
+  gif = calloc((size_t)gif_n, sizeof *gif);
+  CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+  int side = size.h < size.w ? size.h : size.w; // square, in the middle of the logo's room
+  for (int i = 0; i < gif_n; i++) {
+    gif[i] = calloc((size_t)size.w * size.h, 4);
+    CGImageRef img = CGImageSourceCreateImageAtIndex(src, (size_t)i, NULL);
+    if (!gif[i] || !img) { if (img) CGImageRelease(img); continue; }
+    CGContextRef cx = CGBitmapContextCreate(gif[i], (size_t)size.w, (size_t)size.h, 8, (size_t)size.w * 4, rgb, kCGImageAlphaPremultipliedLast);
+    CGContextSetInterpolationQuality(cx, kCGInterpolationNone); // the pixels stay crisp
+    CGContextDrawImage(cx, CGRectMake((size.w - side) / 2., (size.h - side) / 2., side, side), img);
+    CGContextRelease(cx); CGImageRelease(img);
+    for (size_t p = 0; p < (size_t)size.w * size.h; p++) { // near black fades out, so the picture floats on the theme
+      unsigned char *px = gif[i] + p * 4;
+      int m = px[0] > px[1] ? px[0] : px[1]; m = m > px[2] ? m : px[2];
+      int a = (m - 18) * 5;
+      px[3] = (unsigned char)(a < 0 ? 0 : a > 255 ? 255 : a);
+    }
+  }
+  CGColorSpaceRelease(rgb); CFRelease(src);
+  return 0;
+}
+
 static int show(float t, float glint) {
   char name[32], b64[64], seq[256], out[512];
   size_t bytes = (size_t)size.w * size.h * 4;
@@ -416,7 +458,8 @@ static int show(float t, float glint) {
   void *m = ftruncate(fd, bytes) ? MAP_FAILED : mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
   close(fd);
   if (m == MAP_FAILED) { shm_unlink(name); return -1; }
-  if (glint >= 0) draw(m, size, t, glint, rest);
+  if (gif) memcpy(m, t == END || t >= gif_n * gif_step ? rest : gif[(int)(t / gif_step) % gif_n], bytes);
+  else if (glint >= 0) draw(m, size, t, glint, rest);
   else if (t >= END && rest) memcpy(m, rest, bytes);
   else draw(m, size, t, -1, NULL);
   munmap(m, bytes);
@@ -455,25 +498,33 @@ static int play(const char *file, int stay, int cw, int ch) { // with a cell siz
   struct sigaction a = {.sa_handler = quit};
   sigaction(SIGTERM, &a, NULL); sigaction(SIGHUP, &a, NULL); sigaction(SIGINT, &a, NULL);
   signal(SIGPIPE, SIG_IGN);
-  if ((tty = cw ? 1 : open("/dev/tty", O_WRONLY)) < 0 || measure(file)) return 1;
+  char moving[1024];
+  snprintf(moving, sizeof moving, "%.*s.gif", (int)(strlen(file) - 4), file); // logo.png -> logo.gif
+  int animated = access(moving, R_OK) == 0;
+  if ((tty = cw ? 1 : open("/dev/tty", O_WRONLY)) < 0 || (!animated && measure(file))) return 1;
   struct winsize w = {0};
   if (!cw && !ioctl(tty, TIOCGWINSZ, &w) && w.ws_col && w.ws_row) cw = w.ws_xpixel / w.ws_col, ch = w.ws_ypixel / w.ws_row;
   if (cw < 4 || ch < 8 || cw > 60 || ch > 120) cw = 17, ch = 37;
   size.w = cols * cw; size.h = rows * ch;
-  size.scale = fminf((size.w - 60.f) / (mw - 2 * PAD), (size.h - 60.f) / (mh - 2 * PAD));
-  scatter();
-  if (!(rest = malloc((size_t)size.w * size.h * 4))) return 1;
-  draw(rest, size, END, -1, NULL);
+  if (animated && !load_gif(moving)) rest = gif[0];
+  else {
+    if (animated && measure(file)) return 1; // the GIF could not be read: the neon sign after all
+    size.scale = fminf((size.w - 60.f) / (mw - 2 * PAD), (size.h - 60.f) / (mh - 2 * PAD));
+    scatter();
+    if (!(rest = malloc((size_t)size.w * size.h * 4))) return 1;
+    draw(rest, size, END, -1, NULL);
+  }
 
   for (int i = 0; stay && i < 40 && !stop && !watched(); i++) nap(.25); // the dashboard is still opening
-  int bad = easy() ? show(END, -1) : run(END, FPS, 0);
+  float once = gif ? gif_n * gif_step : END;
+  int bad = easy() ? show(END, -1) : run(once, gif ? 25 : FPS, 0);
   while (stay && !bad && !stop) {
     nap(.3); sweep();
     nap(GLINT_EVERY);
     int away = 0;
     while (!stop && !watched()) { away = 1; if (system("PATH=/opt/homebrew/bin:$PATH tmux wait-for dash-shown 2>/dev/null")) nap(5); else nap(.2); }
     if (stop) break;
-    if (!easy()) bad = run(GLINT, GLINT_FPS, 1);
+    if (!easy()) bad = gif ? run(once, 25, 0) : run(GLINT, GLINT_FPS, 1);
     else if (away) bad = show(END, -1); // another window may not have the picture yet
   }
   nap(.3); sweep();
