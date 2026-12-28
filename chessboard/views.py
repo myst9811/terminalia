@@ -19,7 +19,7 @@ PIECES = {
     "N": ["..##.#..", ".######.", "####.##.", "...####.", "..####..", "..####..", ".######.", "........"],
     "P": ["........", "...##...", "..####..", "..####..", "...##...", "..####..", ".######.", "........"],
 }
-PIXEL_ROOM = (100, 44)  # columns and rows the pixel board needs; a smaller window gets symbols
+PIXEL_ROOM = (104, 40)  # columns and rows the pixel board needs; a smaller window gets symbols
 CARD, GAP = 16, 3
 BLOCKS = "▁▂▃▄▅▆▇█"
 SHOWN = moments.SHOWN
@@ -300,25 +300,28 @@ def game(found, positions, at, flip, wanted, now, loaded, room, height=None):
         left.append(row)
     left.append(_full_side(found, bottom, wanted, now, loaded))
     left.append([("  ",), (eval_text(move) or "", SOFT, True)])
-    right = _moves(moves, at, len(left))
-    out = []
-    for i in range(max(len(left), len(right))):
-        row = clip(left[i] if i < len(left) else [], 72 if pixels else 42) + [("  ",)] + (right[i] if i < len(right) else [])
-        out.append((clip(row, room), None))
-    out.append(([], None))
-    out.append((clip([("Evaluation  ", DIM)] + graph(moves, at, room - 14), room), None))
+    board_room = 72 if pixels else 42
+    side_room = room - board_room - 2
     tags = found.get("tags") or {}
     opening = " ".join(x for x in (tags.get("ECO", "").strip("?"), tags.get("Opening", "").strip("?")) if x)
-    if opening:
-        out.append((clip([(opening, DIM)], room), None))
     if found["status"] in SHOWN:
         state = (f"Result {SHOWN[found['status']]}", PINK, True)
     elif at == end:
         state = ("Live", PINK, True)
     else:
         state = (f"Move {(at + 1) // 2} of {(end + 1) // 2}   end: back to live", SOFT)
-    out.append((clip([state], room), None))
-    return out
+    graph_room = (side_room if pixels else room) - 12
+    extra = [[], [("Evaluation  ", DIM)] + graph(moves, at, graph_room)] + ([[(opening, DIM)]] if opening else []) + [[state]]
+    if pixels:  # beside the board, under the moves, so the whole view fits in 40 rows
+        right = _moves(moves, at, len(left) - len(extra)) + extra
+        rows_after = []
+    else:
+        right, rows_after = _moves(moves, at, len(left)), extra
+    out = []
+    for i in range(max(len(left), len(right))):
+        row = clip(left[i] if i < len(left) else [], board_room) + [("  ",)] + clip(right[i] if i < len(right) else [], side_room)
+        out.append((clip(row, room), None))
+    return out + [(clip(row, room), None) for row in rows_after]
 
 
 def _full_side(found, color, wanted, now, loaded):

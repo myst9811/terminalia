@@ -124,9 +124,12 @@ class ScreensTest(unittest.TestCase):
             lines = views.game(game, positions, at, False, ["Pragg"], NOW, NOW - 2, 100)
             for parts, _ in lines:
                 self.assertLessEqual(length(parts), 100)
-        big = views.game(game, positions, None, False, [], NOW, NOW - 2, 150, height=44)
+        big = views.game(game, positions, None, False, [], NOW, NOW - 2, 150, height=40)
         small = views.game(game, positions, None, False, [], NOW, NOW - 2, 150, height=30)
-        self.assertEqual(len(big), 40)  # pixel pieces when the window is tall enough: 33 board rows and 7 others
+        self.assertEqual(len(big), 36)  # pixel pieces in 40 rows: two players, 33 board rows, the evaluation
+        beside = "\n".join(text(p) for p, _ in big)
+        self.assertIn("King's Pawn Game", beside)  # the opening and the graph go beside the board, not below
+        self.assertIn("Evaluation", beside)
         self.assertLess(len(small), 30)  # symbols otherwise
         for parts, _ in big:
             self.assertLessEqual(length(parts), 150)
