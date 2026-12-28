@@ -160,7 +160,7 @@ def match_line(match, mine, now, room):
         clock = (f"{time.strftime(shape, day).lower():>7}", SOFT)
     else:
         clock = (f"{match['detail'] or 'FT':>7}", DIM)
-    side = max((room - 18) // 2, 4)
+    side = min(max((room - 18) // 2, 4), 22)  # names stay near the score in wide windows
     home, away = match["home"], match["away"]
     return clip([("▌", PINK) if mine else (" ",), clock, ("  ",),
                  (fit(home["short"], side).rjust(side), TEXT, home["winner"]), (f" {score(match):^5} ", TEXT, True),
@@ -237,8 +237,8 @@ def commentary(detail, room):
 
 def lineups(detail, room):
     teams = detail.get("lineups") or {}
-    if not teams:
-        return []
+    if not any(team.get("starters") for team in teams.values()):
+        return []  # not announced yet
     half = (room - GAP) // 2
 
     def column(where):
@@ -272,7 +272,7 @@ def match_body(detail, now, room):
 def table(data, clubs, room):
     if not data or not data["rows"]:
         return [([("No table for this competition.", SOFT)], None)]
-    ids, name_room = {club for club, _ in clubs}, max(room - 26, 8)
+    ids, name_room = {club for club, _ in clubs}, min(max(room - 26, 8), 30)
     out = [(clip([(data["name"], VIOLET, True), ("   [ ] other leagues", DIM)], room), None),
            (clip([("      #  ", DIM), ("Team".ljust(name_room), DIM), ("    P    GD   Pts", DIM)], room), None)]
     for row in data["rows"]:

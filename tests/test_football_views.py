@@ -106,6 +106,17 @@ class ListsTest(unittest.TestCase):
         for parts, _ in lines:
             self.assertLessEqual(length(parts), 80)
 
+    def test_wide_windows_do_not_stretch_names(self):
+        line = views.match_line(match("f", "post", 1, 0, home=("1", "Leeds"), away=("2", "Hull")), False, NOW, 160)
+        self.assertLess(text(line).index("Hull") - text(line).index("Leeds"), 40)
+        data = {"name": "La Liga", "rows": [{"rank": "1", "id": "83", "team": "Barcelona", "played": "18", "gd": "+53",
+                                             "points": "51", "note": "", "color": ""}]}
+        self.assertLess(text(views.table(data, [], 160)[2][0]).index("51"), 60)
+
+    def test_lineups_wait_until_announced(self):
+        empty = {"home": {"formation": "", "starters": [], "subs": []}, "away": {"formation": "", "starters": [], "subs": []}}
+        self.assertEqual(views.lineups({"lineups": empty}, 80), [])
+
     def test_another_day_shows_the_weekday(self):
         later = match("d", "pre", start=NOW + 86400 + 7 * 3600, home=("1", "Leeds"), away=("2", "Hull"))
         self.assertIn("mon 7pm", text(views.match_line(later, False, NOW, 80)))
