@@ -1,0 +1,24 @@
+# Your profile. Copy it to ~/.config/rice/me.toml, which stays out of the repository.
+# Everything is optional. "greet --check" says whether the file is all right.
+
+name = "Shannen"
+birthday = "MM-DD"            # for later
+
+[greet]
+break_minutes = 30            # away this long from every terminal, and you are greeted again
+mix = { warm = 70, cheeky = 20, quote = 10 }   # how often each kind comes
+quotes = [
+  "Més que un club.",
+  "Play the board, not the player.",
+]
+# Your own lines, added to the built-in ones. You can use
+# {name} {hello} {part_of_day} {weekday} {away} {clock}.
+warm = []
+cheeky = []
+
+[football]                    # for the football scores, coming later
+clubs = ["Barcelona", "Chelsea", "Manchester City"]
+leagues = ["La Liga", "Premier League", "Champions League"]
+
+[chess]                       # for the chess broadcasts, coming later
+players = []
