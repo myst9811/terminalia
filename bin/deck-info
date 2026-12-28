@@ -10,6 +10,7 @@ printf '\033[?25l' # hide the cursor
 while :; do
   again=
   clear
+  [ -n "$TMUX_PANE" ] && tmux clear-history -t "$TMUX_PANE" # a redraw leaves no old copy to scroll back to
   fastfetch --logo "$logo hold $id"
   [ "$again" ] && continue
   "$logo" stay "$id" 44 15 & job=$!
