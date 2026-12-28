@@ -32,7 +32,7 @@ if ! tmux list-panes -s -t '=dash' -F '#{pane_start_command}' | grep -q 'cricket
   read -r btop height _ < <(tmux list-panes -s -t '=dash' -F '#{pane_id} #{pane_height} #{pane_start_command}' | grep deck-btop)
   if [ "${height:-0}" -ge 40 ]; then
     size=$((height * 42 / 100))
-    [ $((height - size)) -lt 25 ] && size=$((height - 25)) # btop needs 24 rows
+    [ $((height - size)) -lt 27 ] && size=$((height - 27)) # btop needs 24 rows; two to spare for a resize
     tmux split-window -v -d -l "$size" -t "$btop" "$bin/cricket panel"
   else
     tmux new-window -d -t '=dash:' -n cricket "$bin/cricket panel"

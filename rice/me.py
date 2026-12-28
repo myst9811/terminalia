@@ -20,7 +20,7 @@ DEFAULTS = {
         "warm": [],
         "cheeky": [],
     },
-    "football": {"clubs": [], "leagues": []},
+    "football": {"clubs": [], "leagues": [], "colors": {}},
     "chess": {"players": []},
 }
 

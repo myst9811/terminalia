@@ -48,6 +48,14 @@ class LoadTest(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual(profile["weather"], {"city": "Pune"})
 
+    def test_football_colors_default_to_empty(self):
+        self.assertEqual(me.load("/nonexistent/me.toml")[0]["football"]["colors"], {})
+
+    def test_football_colors_are_kept(self):
+        profile, problems = me.load(write('[football.colors]\nArsenal = ["ef0107", "ffffff"]\n'))
+        self.assertEqual(problems, [])
+        self.assertEqual(profile["football"]["colors"], {"Arsenal": ["ef0107", "ffffff"]})
+
 
 if __name__ == "__main__":
     unittest.main()
