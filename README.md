@@ -12,7 +12,7 @@ plugin manager, so the shell starts in about 30 ms.
 **Contents:** [Keys](#keys) · [Scenery](#scenery) · [Look](#look) · [Ribbon](#ribbon) ·
 [Hover and click](#hover-and-click) · [Tab lists](#tab-lists) · [Clearing](#clearing) ·
 [Prompt and commands](#prompt-and-commands) · [Projects and dashboard](#projects-and-dashboard) · [Greetings](#greetings) · [Logo](#logo) ·
-[Music](#music) · [Football](#football) · [Cricket](#cricket) · [Easy mode](#easy-mode) · [App hotkeys](#app-hotkeys) · [Setup](#setup) · [Change it or turn it off](#change-it-or-turn-it-off) ·
+[Music](#music) · [Football](#football) · [Chess](#chess) · [Cricket](#cricket) · [Easy mode](#easy-mode) · [App hotkeys](#app-hotkeys) · [Setup](#setup) · [Change it or turn it off](#change-it-or-turn-it-off) ·
 [Files](#files) · [Credits](#credits)
 
 ## Keys
@@ -174,6 +174,7 @@ never waits for it.
 | `music` | [What is playing](#music), with lyrics |
 | `cricket` | [Cricket scores](#cricket) |
 | `football` | [Football](#football): your clubs, today's matches, tables |
+| `chess` | [Chess](#chess): elite events from Lichess |
 | `easy` | [Easy mode](#easy-mode), to save battery |
 
 Gray suggestions from your history appear as you type, and commands are colored as you write them.
@@ -287,6 +288,38 @@ mode there are none.
 A live match loads every 15 seconds, your clubs every 30 while one plays, otherwise every 10
 minutes. What was loaded is kept in `~/.cache/rice/football`, so it opens at once and still
 shows the last scores offline. The feed needs no account, but it is not an official service.
+
+## Chess
+
+Elite and major events from [Lichess](https://lichess.org)'s official broadcasts: World
+Championships, Candidates, Tata Steel, Norway Chess, Olympiads, the World Rapid & Blitz and the
+big opens.
+
+| Where | How |
+|---|---|
+| Any folder | `chess`, or `chess candidates` to open that event |
+| Scripts | `chess now` prints plain text, and so does `chess \| cat` |
+| Profile | Players you follow go in `[chess] players` in `~/.config/rice/me.toml`; `chess --check` says where they play |
+
+It opens on the events: live, upcoming and recent. An event has three tabs: **Boards**, the
+current round as small live boards with clocks and an evaluation bar, your players first;
+**Standings**; and **Rounds**. `enter` on a board opens the game: a large board, the evaluation,
+both clocks, the moves and the evaluation over the whole game.
+
+A banner says when a game ends, in pink for a player you follow, and a smaller one when the
+evaluation swings by two pawns or more in one move. Any key skips them; in easy mode there are none.
+
+| Key | What it does |
+|---|---|
+| `enter` or a click | Open |
+| `esc` or `⌫` | Back |
+| `1` to `3`, `←` `→` | Tabs; in a game, the moves |
+| `[` `]` | Another round |
+| `home` `end`, `f` | First move and back to live, flip the board |
+| `o`, `r`, `?`, `q` | Open on Lichess, load again, help, close |
+
+A live round loads every 5 seconds. Nothing needs an account; everything loaded is kept in
+`~/.cache/rice/chess`, so it opens at once and still shows the last boards offline.
 
 ## Cricket
 
@@ -514,6 +547,7 @@ This is a personal setup, made for macOS on Apple silicon with Ghostty 1.3.
 | `rice/` | Your profile and the greetings (Python, nothing to install) |
 | `cricket/` | The cricket scores: loading, layout and the screen (Python, nothing to install) |
 | `football/` | The football scores (Python, nothing to install) |
+| `chessboard/` | The chess broadcasts (Python, nothing to install) |
 | `music/` | The helper that hears from macOS what is playing |
 | `src/` | C programs that fill the ribbon, show the music, animate the logo and pack films |
 | `karabiner/`, `btop/`, `fastfetch/`, `gitter/` | Hotkeys, system monitor, dashboard info and git |
