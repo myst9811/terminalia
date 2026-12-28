@@ -13,7 +13,7 @@ from cricket.canvas import DARK, DIM, INK, PINK, SOFT, TEXT, VIOLET, YELLOW, Can
 from football.screen import KEY, NAMED, _copy, _open
 from rice import me
 
-from . import board, feed, moments, views
+from . import board, feed, graphics, moments, views
 
 TABS = ("Boards", "Standings", "Rounds")
 HELP = ("enter, click   open", "esc  ⌫         back", "←  →  1-3     tabs, or moves in a game", "[  ]           other round",
@@ -151,6 +151,7 @@ class Screen:
         self.part_chosen = self.help = self.chosen = self.flip = False
         self.game_id, self.at, self.positions = None, None, {}
         self.shown, self.spots, self.selected, self.targets = [], [], None, []
+        self.pictures = False  # whether the terminal shows the pieces as pictures; known once it runs
 
     def wake(self):
         try:
@@ -198,6 +199,7 @@ class Screen:
         with self.loader.change:
             top = self.header(canvas)
             self.body(canvas, top, canvas.h - 2, self.lines(canvas.w - 4, canvas.h))
+            self.place_pieces(canvas, top)
             self.footer(canvas)
             if self.help:
                 self.help_box(canvas)
@@ -259,7 +261,8 @@ class Screen:
         found = self.game()
         if not found:
             return [([("This game is not in the round any more.", SOFT)], None)]
-        return views.game(found, self.replay(found), self.at, self.flip, self.wanted, moment, load.round["loaded"], room, height)
+        return views.game(found, self.replay(found), self.at, self.flip, self.wanted, moment, load.round["loaded"], room, height,
+                          self.pictures)
 
     def listing(self):
         """Whether the screen is a list that enter moves through, rather than boards or one game."""
@@ -285,6 +288,22 @@ class Screen:
                 canvas.fill(1, row, canvas.w - 2, DARK)
             if target:
                 self.spots.append((2, end, row, target))
+
+    def place_pieces(self, canvas, top):
+        """Writes the placeholders that show each piece's picture over its square of the large board."""
+        found = self.game() if self.level == "game" and self.pictures and not self.scroll else None
+        if not found or not views.uses_pixels(canvas.w - 4, canvas.h):
+            return
+        cells, _, _ = views.shown(found, self.replay(found), self.at)
+        down, across = views.board_origin()
+        for (f, r), piece in cells.items():
+            x0 = 2 + across + graphics.WIDE * (7 - f if self.flip else f)
+            y0 = top + down + graphics.TALL * (r if self.flip else 7 - r)
+            for row in range(graphics.TALL):
+                for col in range(graphics.WIDE):
+                    if 0 <= y0 + row < canvas.h and 0 <= x0 + col < canvas.w:
+                        bg = canvas.rows[y0 + row][x0 + col][2]
+                        canvas.rows[y0 + row][x0 + col] = (graphics.cell(row, col), graphics.color(piece), bg, False)
 
     def footer(self, canvas):
         y = canvas.h - 1
@@ -475,6 +494,12 @@ class Screen:
         try:
             tty.setcbreak(stdin)
             sys.stdout.write("\033[?1049h\033[?25l\033[?1000h\033[?1006h\033[2J")
+            try:
+                if graphics.supported():
+                    sys.stdout.write(graphics.send_all(bool(os.environ.get("TMUX"))))
+                    self.pictures = True
+            except OSError:
+                pass  # no pictures: the pieces are drawn in half blocks
             while True:
                 with self.loader.change:
                     self.choose()
@@ -500,6 +525,8 @@ class Screen:
             pass
         finally:
             try:
+                if self.pictures:
+                    sys.stdout.write(graphics.forget(bool(os.environ.get("TMUX"))))
                 sys.stdout.write("\033[0m\033[?1000l\033[?1006l\033[?25h\033[?1049l")
                 sys.stdout.flush()
                 termios.tcsetattr(stdin, termios.TCSADRAIN, saved)

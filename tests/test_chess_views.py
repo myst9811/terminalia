@@ -65,6 +65,18 @@ class BoardTest(unittest.TestCase):
         self.assertTrue(text(rows[2]).startswith("8 "))  # the rank on the middle row of its squares
         self.assertTrue(text(rows[32]).strip().startswith("a"))
 
+    def test_squares_only_when_pictures_show_the_pieces(self):
+        rows = views.pixel_board_lines(board.Position.from_fen(board.START).cells, drawn=False)
+        self.assertEqual(len(rows), 33)
+        self.assertFalse(any(c in text(r) for r in rows for c in "▀▄█"))
+        self.assertEqual(views.board_origin(), (1, 2))  # board rows start one line down, squares two columns in
+
+    def test_pixels_need_room(self):
+        self.assertTrue(views.uses_pixels(104, 40))
+        self.assertFalse(views.uses_pixels(103, 40))
+        self.assertFalse(views.uses_pixels(150, 39))
+        self.assertFalse(views.uses_pixels(150, None))
+
     def test_pieces_are_well_formed(self):
         for kind, rows in views.PIECES.items():
             self.assertEqual((len(rows), {len(r) for r in rows}), (8, {8}), kind)

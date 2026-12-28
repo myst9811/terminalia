@@ -92,8 +92,19 @@ def _square(f, r, last):
     return blend([color, PINK], 0.45) if (f, r) in last else color
 
 
-def pixel_board_lines(cells, last=(), flip=False):
-    """33 rows, 66 wide: the board in pixel pieces with ranks on the left, then the files."""
+def uses_pixels(room, height):
+    """Whether the window is big enough for the large board."""
+    return height is not None and room >= PIXEL_ROOM[0] and height >= PIXEL_ROOM[1]
+
+
+def board_origin():
+    """Where the first square of the large board is, counted from the start of the game view's lines."""
+    return 1, 2  # after the top player's line; after the rank numbers
+
+
+def pixel_board_lines(cells, last=(), flip=False, drawn=True):
+    """33 rows, 66 wide: the board in pixel pieces with ranks on the left, then the files.
+    Without drawn, only the squares: pictures of the pieces go on top of them."""
     out = []
     ranks = range(8) if flip else range(7, -1, -1)
     files = list(range(7, -1, -1)) if flip else list(range(8))
@@ -102,7 +113,7 @@ def pixel_board_lines(cells, last=(), flip=False):
             parts = [(f"{r + 1} " if row == 2 else "  ", DIM)]
             for f in files:
                 piece, bg = cells.get((f, r)), _square(f, r, last)
-                if not piece:
+                if not piece or not drawn:
                     parts.append(("        ", TEXT, False, bg))
                     continue
                 top, low = PIECES[piece.upper()][2 * row], PIECES[piece.upper()][2 * row + 1]
@@ -277,20 +288,26 @@ def graph(moves, at, room):
     return out
 
 
-def game(found, positions, at, flip, wanted, now, loaded, room, height=None):
-    """The large board with its evaluation bar and players, the moves beside it, then the graph."""
-    moves, end = found["moves"], len(found["moves"])
+def shown(found, positions, at):
+    """The pieces on the board at move at (None: live), the last move's squares, and at as a number."""
+    end = len(found["moves"])
     at = end if at is None else max(0, min(at, end))
     if at == end:
-        cells, last = board.Position.from_fen(found["fen"]).cells, board.uci_squares(found["last"])
-    else:
-        position, squares = positions[min(at, len(positions) - 1)]
-        cells, last = position.cells, squares or ()
+        return board.Position.from_fen(found["fen"]).cells, board.uci_squares(found["last"]), at
+    position, squares = positions[min(at, len(positions) - 1)]
+    return position.cells, squares or (), at
+
+
+def game(found, positions, at, flip, wanted, now, loaded, room, height=None, pictures=False):
+    """The large board with its evaluation bar and players, the moves beside it, then the graph."""
+    moves, end = found["moves"], len(found["moves"])
+    cells, last, at = shown(found, positions, at)
     move = moves[at - 1] if at else None
     top, bottom = ("w", "b") if flip else ("b", "w")
     left = [_full_side(found, top, wanted, now, loaded)]
-    pixels = height is not None and room >= PIXEL_ROOM[0] and height >= PIXEL_ROOM[1]
-    rows = pixel_board_lines(cells, last, flip) if pixels else board_lines(cells, last, flip, wide=4, tall=2, labels=True)
+    pixels = uses_pixels(room, height)
+    rows = pixel_board_lines(cells, last, flip, drawn=not pictures) if pixels else \
+        board_lines(cells, last, flip, wide=4, tall=2, labels=True)
     tall = len(rows) - 1  # the board without its file letters
     filled = round(share(move) * tall)
     for i, row in enumerate(rows):

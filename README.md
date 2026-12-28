@@ -318,6 +318,10 @@ evaluation swings by two pawns or more in one move. Any key skips them; in easy 
 | `home` `end`, `f` | First move and back to live, flip the board |
 | `o`, `r`, `?`, `q` | Open on Lichess, load again, help, close |
 
+In Ghostty the large board shows real pieces, the cburnett set that Lichess and Wikipedia use
+(by Colin M.L. Burnett, CC BY-SA 3.0, see `chessboard/pieces/CREDITS.md`). Other terminals get them
+drawn in blocks, and `RICE_CHESS_IMAGES=0` does that in Ghostty too.
+
 A live round loads every 5 seconds. Nothing needs an account; everything loaded is kept in
 `~/.cache/rice/chess`, so it opens at once and still shows the last boards offline.
 
@@ -559,4 +563,5 @@ Inspired by linkarzu's [macOS Ricing for Power Users](https://www.youtube.com/wa
 Films: NASA's Goddard Space Flight Center/SDO, NASA's Scientific Visualization Studio, NASA/PMC Turbo and
 ESO/B. Tafreshi ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), all recolored and turned into dots.
 Lyrics: [lrclib.net](https://lrclib.net).
+Chess pieces: Colin M.L. Burnett ([CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)), from Wikimedia Commons.
 Every picture and film is listed with its source in [ghostty/scenes/CREDITS.md](ghostty/scenes/CREDITS.md).
