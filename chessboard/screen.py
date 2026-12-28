@@ -197,7 +197,7 @@ class Screen:
         self.spots = []
         with self.loader.change:
             top = self.header(canvas)
-            self.body(canvas, top, canvas.h - 2, self.lines(canvas.w - 4))
+            self.body(canvas, top, canvas.h - 2, self.lines(canvas.w - 4, canvas.h))
             self.footer(canvas)
             if self.help:
                 self.help_box(canvas)
@@ -237,7 +237,7 @@ class Screen:
                        PINK if load.round["ongoing"] else SOFT)
         return 3
 
-    def lines(self, room):
+    def lines(self, room, height=None):
         load, moment = self.loader, time.time()
         if not load.ready:
             return [([("Loading…", SOFT)], None)]
@@ -259,7 +259,7 @@ class Screen:
         found = self.game()
         if not found:
             return [([("This game is not in the round any more.", SOFT)], None)]
-        return views.game(found, self.replay(found), self.at, self.flip, self.wanted, moment, load.round["loaded"], room)
+        return views.game(found, self.replay(found), self.at, self.flip, self.wanted, moment, load.round["loaded"], room, height)
 
     def listing(self):
         """Whether the screen is a list that enter moves through, rather than boards or one game."""

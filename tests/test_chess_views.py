@@ -57,6 +57,26 @@ class BoardTest(unittest.TestCase):
         self.assertTrue(text(rows[1]).startswith("1 "))
         self.assertTrue(all(length(r) == 34 for r in rows))
 
+    def test_pixel_board(self):
+        rows = views.pixel_board_lines(board.Position.from_fen(board.START).cells)
+        self.assertEqual(len(rows), 33)
+        self.assertTrue(all(length(r) == 66 for r in rows))
+        self.assertIn("▀▀▀▀▀▀", text(rows[3]))  # the foot of each black piece on rank 8
+        self.assertTrue(text(rows[2]).startswith("8 "))  # the rank on the middle row of its squares
+        self.assertTrue(text(rows[32]).strip().startswith("a"))
+
+    def test_pieces_are_well_formed(self):
+        for kind, rows in views.PIECES.items():
+            self.assertEqual((len(rows), {len(r) for r in rows}), (8, {8}), kind)
+
+    def test_squares_contrast(self):
+        def light(color):
+            r, g, b = (int(color[i:i + 2], 16) for i in (0, 2, 4))
+            return 0.299 * r + 0.587 * g + 0.114 * b
+        self.assertGreater(light(views.LIGHT) - light(views.DARK_SQUARE), 60)
+        self.assertGreater(light(views.WHITE_PIECE) - light(views.LIGHT), 40)
+        self.assertGreater(light(views.DARK_SQUARE) - light(views.BLACK_PIECE), 60)
+
     def test_last_move_is_tinted(self):
         rows = views.board_lines({}, last=((4, 1), (4, 3)), wide=2, tall=1, labels=False)
         self.assertNotEqual(rows[4][4][3], rows[4][2][3])  # e4 tinted, c4 not
@@ -104,6 +124,12 @@ class ScreensTest(unittest.TestCase):
             lines = views.game(game, positions, at, False, ["Pragg"], NOW, NOW - 2, 100)
             for parts, _ in lines:
                 self.assertLessEqual(length(parts), 100)
+        big = views.game(game, positions, None, False, [], NOW, NOW - 2, 150, height=44)
+        small = views.game(game, positions, None, False, [], NOW, NOW - 2, 150, height=30)
+        self.assertEqual(len(big), 40)  # pixel pieces when the window is tall enough: 33 board rows and 7 others
+        self.assertLess(len(small), 30)  # symbols otherwise
+        for parts, _ in big:
+            self.assertLessEqual(length(parts), 150)
         shown = "\n".join(text(p) for p, _ in views.game(game, positions, None, False, [], NOW, NOW - 2, 100))
         self.assertIn("Carlsen, Magnus", shown)
         self.assertIn("King's Pawn Game", shown)

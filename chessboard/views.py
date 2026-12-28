@@ -7,8 +7,19 @@ from football.views import clip, countdown, when
 from . import board, moments, players as names
 
 GLYPHS = {"K": "♚", "Q": "♛", "R": "♜", "B": "♝", "N": "♞", "P": "♟"}
-LIGHT, DARK_SQUARE = "7d8fc4", "5468a3"
-WHITE_PIECE, BLACK_PIECE = "ffffff", "0b1020"
+# Squares far apart, and pieces far from both, so either colour reads on either square.
+LIGHT, DARK_SQUARE = "8f9fd0", "45548a"
+WHITE_PIECE, BLACK_PIECE = "ffffff", "0f1426"
+# 8×8 pixel pieces for the large board, drawn with half blocks: a square is 8 wide and 4 tall.
+PIECES = {
+    "K": ["...##...", ".######.", "...##...", "..####..", ".######.", "..####..", ".######.", "........"],
+    "Q": ["#..##..#", ".#.##.#.", ".######.", "..####..", "..####..", "..####..", ".######.", "........"],
+    "R": [".#.##.#.", ".######.", "..####..", "..####..", "..####..", "..####..", ".######.", "........"],
+    "B": ["...##...", "..####..", "..##.#..", "..#.##..", "..####..", "...##...", ".######.", "........"],
+    "N": ["..##.#..", ".######.", "####.##.", "...####.", "..####..", "..####..", ".######.", "........"],
+    "P": ["........", "...##...", "..####..", "..####..", "...##...", "..####..", ".######.", "........"],
+}
+PIXEL_ROOM = (100, 44)  # columns and rows the pixel board needs; a smaller window gets symbols
 CARD, GAP = 16, 3
 BLOCKS = "▁▂▃▄▅▆▇█"
 SHOWN = moments.SHOWN
@@ -76,6 +87,33 @@ def game_text(game):
 
 
 # ---- Boards ----
+def _square(f, r, last):
+    color = DARK_SQUARE if (f + r) % 2 == 0 else LIGHT
+    return blend([color, PINK], 0.45) if (f, r) in last else color
+
+
+def pixel_board_lines(cells, last=(), flip=False):
+    """33 rows, 66 wide: the board in pixel pieces with ranks on the left, then the files."""
+    out = []
+    ranks = range(8) if flip else range(7, -1, -1)
+    files = list(range(7, -1, -1)) if flip else list(range(8))
+    for r in ranks:
+        for row in range(4):
+            parts = [(f"{r + 1} " if row == 2 else "  ", DIM)]
+            for f in files:
+                piece, bg = cells.get((f, r)), _square(f, r, last)
+                if not piece:
+                    parts.append(("        ", TEXT, False, bg))
+                    continue
+                top, low = PIECES[piece.upper()][2 * row], PIECES[piece.upper()][2 * row + 1]
+                drawn = "".join("█" if t == "#" and b == "#" else "▀" if t == "#" else "▄" if b == "#" else " "
+                                for t, b in zip(top, low))
+                parts.append((drawn, WHITE_PIECE if piece.isupper() else BLACK_PIECE, False, bg))
+            out.append(parts)
+    out.append([("  ",)] + [("   " + board.FILES[f] + "    ", DIM) for f in files])
+    return out
+
+
 def board_lines(cells, last=(), flip=False, wide=2, tall=1, labels=True):
     """Rows of a board, white at the bottom unless flipped; labels add ranks on the left and files below."""
     out = []
@@ -87,9 +125,7 @@ def board_lines(cells, last=(), flip=False, wide=2, tall=1, labels=True):
             middle = row == tall // 2
             parts = [(f"{r + 1} " if middle else "  ", DIM)] if labels else []
             for f in files:
-                color = DARK_SQUARE if (f + r) % 2 == 0 else LIGHT
-                if (f, r) in last:
-                    color = blend([color, PINK], 0.45)
+                color = _square(f, r, last)
                 piece = cells.get((f, r)) if middle else None
                 glyph = GLYPHS[piece.upper()] if piece else " "
                 parts.append((" " * left + glyph + " " * (wide - 1 - left),
@@ -241,7 +277,7 @@ def graph(moves, at, room):
     return out
 
 
-def game(found, positions, at, flip, wanted, now, loaded, room):
+def game(found, positions, at, flip, wanted, now, loaded, room, height=None):
     """The large board with its evaluation bar and players, the moves beside it, then the graph."""
     moves, end = found["moves"], len(found["moves"])
     at = end if at is None else max(0, min(at, end))
@@ -253,11 +289,13 @@ def game(found, positions, at, flip, wanted, now, loaded, room):
     move = moves[at - 1] if at else None
     top, bottom = ("w", "b") if flip else ("b", "w")
     left = [_full_side(found, top, wanted, now, loaded)]
-    rows = board_lines(cells, last, flip, wide=4, tall=2, labels=True)
-    filled = round(share(move) * 16)
+    pixels = height is not None and room >= PIXEL_ROOM[0] and height >= PIXEL_ROOM[1]
+    rows = pixel_board_lines(cells, last, flip) if pixels else board_lines(cells, last, flip, wide=4, tall=2, labels=True)
+    tall = len(rows) - 1  # the board without its file letters
+    filled = round(share(move) * tall)
     for i, row in enumerate(rows):
-        if i < 16:
-            whites = i < filled if flip else i >= 16 - filled
+        if i < tall:
+            whites = i < filled if flip else i >= tall - filled
             row = row + [(" ",), ("██", "e8ecf8" if whites else LINE)]
         left.append(row)
     left.append(_full_side(found, bottom, wanted, now, loaded))
@@ -265,7 +303,7 @@ def game(found, positions, at, flip, wanted, now, loaded, room):
     right = _moves(moves, at, len(left))
     out = []
     for i in range(max(len(left), len(right))):
-        row = clip(left[i] if i < len(left) else [], 42) + [("  ",)] + (right[i] if i < len(right) else [])
+        row = clip(left[i] if i < len(left) else [], 72 if pixels else 42) + [("  ",)] + (right[i] if i < len(right) else [])
         out.append((clip(row, room), None))
     out.append(([], None))
     out.append((clip([("Evaluation  ", DIM)] + graph(moves, at, room - 14), room), None))
