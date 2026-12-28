@@ -11,7 +11,7 @@ import time
 import tty
 
 from cricket.canvas import BLUE, DARK, DIM, INK, PINK, SOFT, TEXT, VIOLET, YELLOW, Canvas, GLYPHS, big_width, fit, paint, pill, width
-from rice import me
+from rice import me, ui
 
 from . import clubs as names, feed, letters, moments, views  # noqa: F401 (letters adds big letters)
 
@@ -162,7 +162,7 @@ class Screen:
         self.words = list(words)
         self.tab = self.scroll = self.picked = self.table_at = 0
         self.help = self.chosen = False
-        self.shown, self.spots, self.selected = [], [], None
+        self.shown, self.spots, self.selected, self.hits, self.base = [], [], None, {}, None
 
     def wake(self):
         try:
@@ -198,53 +198,62 @@ class Screen:
         if self.shown and (len(self.shown), len(self.shown[0])) != (canvas.h, canvas.w):
             self.shown = []
             sys.stdout.write("\033[0m\033[2J")
-        self.spots = []
+        self.spots, self.hits = [], {}
         with self.loader.change:
-            self.tabs_row(canvas)
+            ui.tabs(canvas, 0, TABS, self.tab, self.spots)
             top = self.match_head(canvas, 2) if self.tab == 1 and self.loader.match else 2
-            self.body(canvas, top, canvas.h - 2, self.lines(canvas.w - 4))
-            self.footer(canvas)
+            self.body(canvas, top, canvas.h - 2, self.lines(canvas.w - 6))
+            since = feed.state["offline"]
+            ui.footer(canvas, (("↑↓", "move"), ("enter", "open"), ("←→", "tabs"), ("o", "ESPN"), ("?", "help"), ("q", "close")),
+                      f"offline, {max(int((time.time() - since) // 60), 1)} min old" if since else None)
             if self.help:
                 self.help_box(canvas)
-        self.show(canvas)
+        self.base = canvas
+        self.show(self.pulsed(canvas))
         return canvas
+
+    def pulsed(self, canvas):
+        """A copy with the live dots at this moment of their breath; none in easy mode."""
+        copy = _copy(canvas)
+        if not feed.easy():
+            ui.pulse(copy, time.time())
+        return copy
 
     def show(self, canvas):
         sys.stdout.write(paint(canvas.rows, self.shown))
         sys.stdout.flush()
         self.shown = canvas.rows
 
-    def tabs_row(self, canvas):
-        x = 2
-        for i, name in enumerate(TABS):
-            label = f"{i + 1} {name}"
-            end = canvas.line(x, 0, pill(label, INK, PINK) if i == self.tab else pill(label, SOFT, DARK, bold=False))
-            self.spots.append((x, end, 0, ("tab", i)))
-            x = end + 1
-
     def lines(self, room):
         load, moment = self.loader, time.time()
         if not load.ready:
-            return [([("Loading…", SOFT)], None)]
+            return [([], ("empty", "Loading…", ""))]
         if self.tab == 0:
             found = self.my_cards()
             if load.clubs and not found:
-                return [([("Could not load your clubs yet; trying again.", SOFT)], None)]
+                return [([], ("empty", "Your clubs are loading", "Trying again in a moment"))]
             self.picked %= max(len(found), 1)
-            return views.cards(found, load.colors(), moment, room, self.picked)
+            return views.cards(found, load.colors(), moment, room)
         if self.tab == 1:
             if not load.match:
-                return [([("Open a match from My clubs or Today.", SOFT)], None)]
-            return views.match_body(load.detail, moment, room) if load.detail else [([("Loading the match…", SOFT)], None)]
+                return [([], ("empty", "No match open", "Pick one in My clubs or Today"))]
+            return views.match_body(load.detail, moment, room) if load.detail else [([], ("empty", "Loading the match…", ""))]
         if self.tab == 2:
-            return views.today(load.today, load.clubs, moment, room)
+            coming = [c["next"] for c in self.my_cards() if c["next"]]
+            first = min(coming, key=lambda m: m["start"], default=None)
+            nothing = f"Next: {first['home']['short']} v {first['away']['short']} · {views.when(first['start'])}" if first else ""
+            return views.today(load.today, load.clubs, moment, room, nothing)
         if self.tab == 3:
             codes = [code for code in feed.leagues(self.profile) if code in load.tables]
             return views.table(load.tables[codes[self.table_at % len(codes)]] if codes else None, load.clubs, room)
         return views.news(load.news, load.clubs, room, moment)
 
     def body(self, canvas, top, bottom, lines):
+        """Lines from column 3; the pointer on the picked row or card; the scrollbar."""
         room = max(bottom - top, 1)
+        if len(lines) == 1 and lines[0][1] and lines[0][1][0] == "empty":
+            ui.empty(canvas, top, bottom, lines[0][1][1], lines[0][1][2])
+            return
         targets = [i for i, (_, target) in enumerate(lines) if target] if self.tab in (2, 4) else []
         self.selected = None
         if targets:
@@ -253,40 +262,53 @@ class Screen:
             self.selected = lines[at][1]
             self.scroll = min(self.scroll, at) if at < self.scroll + room else at - room + 1
         self.scroll = min(max(self.scroll, 0), max(len(lines) - room, 0))
+        chosen = self.my_cards()[self.picked]["id"] if self.tab == 0 and self.my_cards() else None
+        block = []  # the rows of the chosen card, and its column
         for y, (parts, target) in enumerate(lines[self.scroll:self.scroll + room]):
-            row = top + y
-            end = canvas.line(2, row, parts, room=canvas.w - 4)
-            if targets and self.scroll + y == targets[self.picked]:
-                canvas.fill(1, row, canvas.w - 2, DARK)
+            row, index = top + y, self.scroll + y
+            end = canvas.line(3, row, parts, room=canvas.w - 5)
             if target:
-                self.spots.append((2, end, row, target))
+                self.spots.append((3, end, row, target))
+            if targets and index in targets:
+                self.hits[row] = targets.index(index)
+            if targets and index == targets[self.picked]:
+                ui.pointer(canvas, row)
+            if chosen and target and target[0] == "columns" and chosen in target[1]:
+                block.append((row, 3 + target[1].index(chosen) * target[2] - 2, target[2] - 1))
+            elif chosen and target == ("club", chosen):
+                block.append((row, 1, canvas.w - 3))
+        if block:
+            ui.pointer_block(canvas, block[0][1], block[0][0], len(block), block[0][2])
+        ui.scrollbar(canvas, top, room, len(lines), self.scroll)
 
     def match_head(self, canvas, top):
+        """Cricket's head: the headline with its badge, the big score, the minute, a rule."""
         load = self.loader
         match, colors = load.detail or load.match, load.colors()
-        digits = views.big_score(match)
-        x = max((canvas.w - big_width(digits)) // 2, 0)
-        canvas.big(x, top, digits, [PINK, BLUE])
-        side = max(x - 4, 6)
-        for where, at in (("home", 2), ("away", None)):
-            team = match[where]
-            color = views.lift(colors[team["id"]][0]) if team["id"] in colors else TEXT
-            name = fit(team["short"], side)
-            canvas.put(at if at is not None else canvas.w - 2 - width(name), top + 1, name, color, True)
-        if match["state"] == "pre":
-            status = f"{views.when(match['start'])}  {views.countdown(match['start'])}  ·  {match['competition']}"
+        home, away = match["home"], match["away"]
+        if match["state"] == "in" and match["detail"] in ("HT", "Half Time"):
+            found = ui.badge("HALF TIME", "break")
+        elif match["state"] == "in":
+            found = ui.badge(f"LIVE {match['detail']}".strip(), "live")
+        elif match["state"] == "post":
+            found = ui.badge("FULL TIME" if match["detail"] in ("FT", "") else match["detail"], "done")
         else:
-            status = f"{match['detail']}  ·  {match['competition']}"
-        canvas.put(max((canvas.w - width(status)) // 2, 0), top + 4, status, PINK if match["state"] == "in" else SOFT)
-        return top + 6
-
-    def footer(self, canvas):
-        y = canvas.h - 1
-        canvas.put(2, y, "←→ tabs  ↑↓ move  enter open  o ESPN  r reload  ? help  q close", DIM, room=canvas.w - 24)
-        since = feed.state["offline"]
-        if since:
-            note = f"offline, {max(int((time.time() - since) // 60), 1)} min old"
-            canvas.put(canvas.w - 2 - width(note), y, note, YELLOW)
+            found = ui.badge("KICK-OFF " + views.when(match["start"]), "soon")
+        details = " · ".join(x for x in (match["competition"], (load.detail or {}).get("venue", "")) if x)
+        ui.headline(canvas, top, f"{home['short']} v {away['short']}", details, found)
+        digits = views.big_score(match)
+        x = 3
+        end = canvas.big(x, top + 2, digits, [PINK, VIOLET, BLUE])
+        for i, team in enumerate((home, away)):
+            color = views.lift(colors[team["id"]][0]) if team["id"] in colors else TEXT
+            canvas.put(end + 4, top + 3 + i, team["name"], color, True, room=canvas.w - end - 8)
+        if match["state"] == "pre":
+            status = f"{views.when(match['start'])}  ·  {views.countdown(match['start'])}"
+        else:
+            status = match["detail"]
+        canvas.put(x, top + 6, status, PINK if match["state"] == "in" else SOFT)
+        ui.rule(canvas, top + 8)
+        return top + 10
 
     def help_box(self, canvas):
         w, h = max(width(line) for line in HELP) + 6, len(HELP) + 4
@@ -347,18 +369,21 @@ class Screen:
             return ["quit"]
         if data.endswith(b"\x1b") and select.select([sys.stdin], [], [], 0.03)[0]:
             data += os.read(sys.stdin.fileno(), 4096)
-        found = []
-        for m in KEY.finditer(data):
-            if m.group(1):
-                found.append((int(m.group(1)), int(m.group(2)) - 1, int(m.group(3)) - 1, m.group(4) == b"M"))
-            elif m.group(6):
-                last = m.group(6).decode()
-                found.append(NAMED.get(m.group(5).decode() + last if last == "~" else last, ""))
-            elif m.group(7):
-                found.append("quit")
-            else:
-                found.append({b"\r": "enter", b"\n": "enter", b"\t": "right", b"\x03": "quit"}.get(m.group(8), m.group(8).decode("latin-1")))
-        return found
+        return [{"esc": "quit", "ctrl-c": "quit", "tab": "right"}.get(k, k) if isinstance(k, str) else k
+                for k in ui.parse_keys(data)]
+
+    def hover(self, x, y):
+        """The mouse moved: the pointer goes to the row or card under it."""
+        if y in self.hits:
+            self.picked = self.hits[y]
+            return
+        for x0, x1, row, target in self.spots:
+            if row == y and x0 <= x < x1 and target[0] in ("columns", "club") and self.tab == 0:
+                club = target[1][min((x - x0) // target[2], len(target[1]) - 1)] if target[0] == "columns" else target[1]
+                ids = [c["id"] for c in self.my_cards()]
+                if club in ids:
+                    self.picked = ids.index(club)
+                return
 
     def go(self, tab):
         self.tab, self.scroll = tab % len(TABS), 0
@@ -407,7 +432,9 @@ class Screen:
             return True
         if isinstance(key, tuple):
             button, x, y, down = key
-            if button in (64, 65):
+            if button in (32, 35):  # the mouse moved
+                self.hover(x, y)
+            elif button in (64, 65):
                 self.move(-3 if button == 64 else 3, wheel=True)
             elif button == 0 and down:
                 for x0, x1, row, target in self.spots:
@@ -465,6 +492,16 @@ class Screen:
             _open(self.selected[1])
 
     # ---- Running ----
+    def wait(self, stdin, longest):
+        """Waits for a key or the loader. Live dots breathe meanwhile: only they are redrawn."""
+        breathing = self.base is not None and not feed.easy() and ui.pulsing(self.base)
+        deadline = time.time() + longest
+        while True:
+            ready = select.select([stdin, self.read_end], [], [], min(0.12, deadline - time.time()) if breathing else longest)[0]
+            if ready or not breathing or time.time() >= deadline:
+                return ready
+            self.show(self.pulsed(self.base))
+
     def run(self):
         self.loader.start()
         stdin, saved = sys.stdin.fileno(), termios.tcgetattr(sys.stdin.fileno())
@@ -474,7 +511,7 @@ class Screen:
         signal.set_wakeup_fd(self.write_end, warn_on_full_buffer=False)
         try:
             tty.setcbreak(stdin)
-            sys.stdout.write("\033[?1049h\033[?25l\033[?1000h\033[?1006h\033[2J")
+            sys.stdout.write("\033[?1049h\033[?25l\033[?1000h\033[?1003h\033[?1006h\033[2J")
             while True:
                 with self.loader.change:
                     self.choose()
@@ -486,8 +523,9 @@ class Screen:
                         break
                 if queue:
                     continue  # draw the screen again over the moment
-                # Wakes for a key, for news from the loader, and every 30 seconds for the clocks.
-                ready = select.select([stdin, self.read_end], [], [], 30 - time.time() % 30)[0]
+                # Wakes for a key, for news from the loader, and every 30 seconds for the clocks;
+                # while a live dot is on screen, also to let it breathe.
+                ready = self.wait(stdin, 30 - time.time() % 30)
                 if self.read_end in ready:
                     try:
                         os.read(self.read_end, 4096)
@@ -499,7 +537,7 @@ class Screen:
             pass
         finally:
             try:
-                sys.stdout.write("\033[0m\033[?1000l\033[?1006l\033[?25h\033[?1049l")
+                sys.stdout.write("\033[0m\033[?1000l\033[?1003l\033[?1006l\033[?25h\033[?1049l")
                 sys.stdout.flush()
                 termios.tcsetattr(stdin, termios.TCSADRAIN, saved)
             except OSError:  # the terminal is already gone, as when its window closes

@@ -92,7 +92,7 @@ class CardsTest(unittest.TestCase):
         self.assertIn("in 2h 0m", shown[4])
 
     def test_no_clubs_says_where_to_add_them(self):
-        self.assertIn("me.toml", text(views.cards([], {}, NOW, 80)[0][0]))
+        self.assertIn("me.toml", views.cards([], {}, NOW, 80)[0][1][2])  # shown centred by the screen
 
 
 class ListsTest(unittest.TestCase):
