@@ -31,6 +31,15 @@ class Loader(threading.Thread):
         self.events = self.tour = self.round = None
         self.standings, self.tour_id, self.round_id = [], None, None
         self.moments, self.ready, self.due = [], False, {}
+        self.watch, self.known = None, {}  # the game on screen; evaluations from the cloud by position
+
+    def watch_game(self, game_id):
+        """The game whose evaluations to ask the cloud for, or None."""
+        with self.change:
+            self.watch = game_id
+            if game_id:
+                self.due["round"] = 0
+                self.change.notify_all()
 
     def open_tour(self, tour_id):
         with self.change:
@@ -82,6 +91,7 @@ class Loader(threading.Thread):
         if not round_id:
             return 3600
         found = feed.round(round_id)
+        self.ask_cloud(found)
         with self.change:
             if self.round_id != round_id:
                 return 0
@@ -89,6 +99,24 @@ class Loader(threading.Thread):
             if not feed.easy():
                 self.moments += moments.new(old, found, self.wanted)
         return (60 if feed.easy() else 5) if found["ongoing"] else 300
+
+    def ask_cloud(self, found):
+        """Live games come without evaluations, so the cloud is asked about one position of the
+        game on screen per update, its latest first, and what it said is kept for every board."""
+        with self.change:
+            watch, known = self.watch, dict(self.known)
+        game = next((g for g in found["games"] if g["id"] == watch), None)
+        fen = feed.next_unknown(game, known) if game else None
+        if fen:
+            try:
+                answer = feed.cloud_eval(fen)
+            except feed.Offline:
+                answer = ()  # not kept: asked again next time
+            if answer != ():
+                with self.change:
+                    self.known[feed.key(fen)] = known[feed.key(fen)] = answer
+        for each in found["games"]:
+            feed.apply_evals(each, known)
 
     def load_standings(self):
         with self.change:
@@ -368,6 +396,7 @@ class Screen:
         """False when there is nothing to go back to."""
         if self.level == "game":
             self.level = "event"
+            self.loader.watch_game(None)
         elif self.level == "event":
             self.level, self.picked, self.scroll = "events", 0, 0
         else:
@@ -405,6 +434,7 @@ class Screen:
             self.tab, self.picked = 0, 0
         elif kind == "game":
             self.level, self.game_id, self.at, self.scroll = "game", value, None, 0
+            self.loader.watch_game(value)
 
     def link(self):
         load = self.loader

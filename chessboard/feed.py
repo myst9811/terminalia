@@ -10,6 +10,7 @@ import json
 import os
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -180,10 +181,42 @@ def _catch_up(game):
     if not game["moves"]:
         return
     positions = board.replay([m["san"] for m in game["moves"]], game["tags"].get("FEN") or board.START)
+    game["fens"] = [position.fen() for position, _ in positions[1:]]  # after each move, for the cloud
     if len(positions) - 1 == len(game["moves"]):
         position, squares = positions[-1]
         game["fen"], game["turn"] = position.fen(), position.turn
         game["last"] = board.name(squares[0]) + board.name(squares[1]) if squares else game["last"]
+
+
+def key(fen):
+    """A position without its move counters, so the same position is asked about once."""
+    return " ".join(fen.split()[:4])
+
+
+def parse_cloud(data):
+    """(pawns, None) or (None, mate in n) from Lichess's cloud evaluation, from white's side."""
+    line = ((data or {}).get("pvs") or [{}])[0]
+    if "mate" in line:
+        return None, line["mate"]
+    if "cp" in line:
+        return line["cp"] / 100, None
+    return None
+
+
+def apply_evals(game, known):
+    """Puts evaluations from the cloud on moves that came without one, as during a live game."""
+    for move, fen in zip(game["moves"], game.get("fens") or ()):
+        found = known.get(key(fen))
+        if found and move["eval"] is None and move["mate"] is None:
+            move["eval"], move["mate"] = found
+
+
+def next_unknown(game, known):
+    """The position to ask the cloud about next: the latest move without an evaluation first."""
+    for move, fen in reversed(list(zip(game["moves"], game.get("fens") or ()))):
+        if move["eval"] is None and move["mate"] is None and key(fen) not in known:
+            return fen
+    return None
 
 
 def parse_standings(data):
@@ -213,6 +246,21 @@ def round(round_id):  # noqa: A001 (the name reads best here)
     except Offline:
         pass  # the boards are still worth showing without moves
     return found
+
+
+def cloud_eval(fen):
+    """The cloud's evaluation of a position, or None when nobody has analysed it. Offline when it cannot ask."""
+    url = BASE + "api/cloud-eval?" + urllib.parse.urlencode({"fen": fen})
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": "chess-cli/1.0", "Accept": "application/json"})
+        with urllib.request.urlopen(request, timeout=12) as answer:
+            return parse_cloud(json.loads(answer.read()))
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise Offline(str(error)) from error  # 429 too: the loader waits longer and tries again
+    except Exception as error:
+        raise Offline(str(error)) from error
 
 
 def standings(tour_id):

@@ -74,6 +74,26 @@ class RoundTest(unittest.TestCase):
         game = feed.merge(feed.parse_round(ROUND), broken)["games"][0]
         self.assertEqual(game["fen"], ROUND["games"][0]["fen"])
 
+    def test_cloud_answer(self):
+        self.assertEqual(feed.parse_cloud({"pvs": [{"moves": "h7h6", "cp": 115}]}), (1.15, None))
+        self.assertEqual(feed.parse_cloud({"pvs": [{"moves": "d8h4", "mate": -3}]}), (None, -3))
+        self.assertIsNone(feed.parse_cloud({}))
+
+    def test_evaluations_from_the_cloud_fill_moves_latest_first(self):
+        found = feed.merge(feed.parse_round(ROUND), feed.parse_pgn(PGN))
+        game = found["games"][0]
+        for move in game["moves"]:
+            move["eval"] = None  # as during a live game
+        self.assertEqual(len(game["fens"]), 2)
+        latest = game["fens"][-1]
+        self.assertEqual(feed.next_unknown(game, {}), latest)
+        known = {feed.key(latest): (1.15, None)}
+        feed.apply_evals(game, known)
+        self.assertEqual((game["moves"][-1]["eval"], game["moves"][0]["eval"]), (1.15, None))
+        self.assertEqual(feed.next_unknown(game, known), game["fens"][0])
+        known[feed.key(game["fens"][0])] = None  # nobody has looked at it: not asked again
+        self.assertIsNone(feed.next_unknown(game, known))
+
     def test_standings(self):
         rows = feed.parse_standings(STANDINGS)
         self.assertEqual([r["name"] for r in rows], ["Ahmad, Khagan", "Erigaisi Arjun"])
