@@ -9,6 +9,8 @@ import time
 
 from cricket.canvas import BLUE, DARK, DIM, GREEN, INK, PINK, SOFT, TEXT, VIOLET, YELLOW, blend, fit, pill, width
 
+from rice.ui import LIVE, section
+
 from . import clubs as names
 
 FORM = {"W": GREEN, "D": SOFT, "L": PINK}
@@ -99,14 +101,19 @@ def clip(parts, room):
     return out
 
 
-def _title(name):
-    return ([(name, VIOLET, True)], None)
+def _title(name, room=60, note=""):
+    return (section(name, room, note), None)
+
+
+def _empty(title, detail=""):
+    """The screen shows this centred: ui.empty."""
+    return [([], ("empty", title, detail))]
 
 
 # ---- My clubs ----
 def card_lines(card, colors, now, room, chosen=False):
     """Five lines for one club."""
-    lines = [[("▸ " if chosen else "  ", PINK, True)] + pill((card["name"] or "?").upper(), ink(colors[0]), colors[0])
+    lines = [[("  ",)] + pill((card["name"] or "?").upper(), ink(colors[0]), colors[0])
              + [("  ",), (card["position"], SOFT)]]
     form = []
     for letter in card["form"]:
@@ -132,7 +139,7 @@ def card_lines(card, colors, now, room, chosen=False):
 def cards(found, colors, now, room, chosen=0):
     """Cards side by side when there is room, otherwise one below the other."""
     if not found:
-        return [([("Add your clubs under [football] in ~/.config/rice/me.toml", SOFT)], None)]
+        return _empty("No clubs yet", "Add them under [football] in ~/.config/rice/me.toml")
     per = len(found) if room >= len(found) * CARD + (len(found) - 1) * GAP else 1
     wide = (room - (per - 1) * GAP) // per
     out = []
@@ -162,14 +169,15 @@ def match_line(match, mine, now, room):
         clock = (f"{match['detail'] or 'FT':>7}", DIM)
     side = min(max((room - 18) // 2, 4), 22)  # names stay near the score in wide windows
     home, away = match["home"], match["away"]
-    return clip([("▌", PINK) if mine else (" ",), clock, ("  ",),
+    mark = ("●", LIVE) if match["state"] == "in" else ("★", PINK) if mine else (" ",)
+    return clip([mark, clock, ("  ",),
                  (fit(home["short"], side).rjust(side), TEXT, home["winner"]), (f" {score(match):^5} ", TEXT, True),
                  (fit(away["short"], side), TEXT, away["winner"])], room)
 
 
-def today(matches, clubs, now, room):
+def today(matches, clubs, now, room, nothing=""):
     if not matches:
-        return [([("No matches today in your leagues.", SOFT)], None)]
+        return _empty("No matches today", nothing)
     ids = {club for club, _ in clubs}
     mine = [m for m in matches if m["home"]["id"] in ids or m["away"]["id"] in ids]
     rest = [m for m in matches if m not in mine]
@@ -178,7 +186,7 @@ def today(matches, clubs, now, room):
     out = []
     for name, group in groups:
         if group:
-            out.append(_title(name))
+            out.append(_title(name, room, f"{len(group)} match" + ("es" if len(group) != 1 else "")))
             out += [(match_line(m, m in mine, now, room), ("match", m))
                     for m in sorted(group, key=lambda m: (ORDER.get(m["state"], 3), m["start"]))]
             out.append(([], None))
@@ -189,7 +197,7 @@ def today(matches, clubs, now, room):
 def timeline(detail, room):
     if not detail.get("events"):
         return []
-    out, half = [_title("Timeline")], max((room - 10) // 2, 10)
+    out, half = [_title("Timeline", room)], max((room - 10) // 2, 10)
     for event in detail["events"]:
         icon, color = ICONS[event["kind"]]
         words = event["who"] + NOTES.get(event["kind"], "")
@@ -215,7 +223,7 @@ def _number(text):
 def stats(detail, room):
     if not detail.get("stats"):
         return []
-    out, bar = [_title("Stats")], max(room - 30, 10)
+    out, bar = [_title("Stats", room)], max(room - 30, 10)
     for label, home, away in detail["stats"]:
         h, a = _number(home), _number(away)
         left = round(bar * (0.5 if h + a == 0 else h / (h + a)))
@@ -228,7 +236,7 @@ def stats(detail, room):
 def commentary(detail, room):
     if not detail.get("commentary"):
         return []
-    out = [_title("Commentary")]
+    out = [_title("Commentary", room)]
     for minute, words in detail["commentary"]:
         for i, piece in enumerate(textwrap.wrap(words, max(room - 9, 10))):
             out.append((clip([(f"{minute if i == 0 else '':>7}  ", DIM), (piece, TEXT)], room), None))
@@ -250,7 +258,7 @@ def lineups(detail, room):
         return rows
 
     left, right = column("home"), column("away")
-    out = [_title("Lineups")]
+    out = [_title("Lineups", room)]
     for i in range(max(len(left), len(right))):
         row = clip(left[i] if i < len(left) else [], half) + [(" " * GAP,)] + (right[i] if i < len(right) else [])
         out.append((clip(row, room), None))
@@ -262,16 +270,13 @@ def match_body(detail, now, room):
     if detail["state"] == "pre":
         out.append((clip([("Kick-off ", DIM), (when(detail["start"], now), TEXT),
                           ("  " + countdown(detail["start"], now), PINK)], room), None))
-    if detail.get("venue"):
-        out.append((clip([(detail["venue"], SOFT), ("  ·  " + detail["competition"], DIM)], room), None))
-    out.append(([], None))
     return out + timeline(detail, room) + stats(detail, room) + commentary(detail, room) + lineups(detail, room)
 
 
 # ---- Tables and news ----
 def table(data, clubs, room):
     if not data or not data["rows"]:
-        return [([("No table for this competition.", SOFT)], None)]
+        return _empty("No table for this competition", "[ ] other leagues")
     ids, name_room = {club for club, _ in clubs}, min(max(room - 26, 8), 30)
     out = [(clip([(data["name"], VIOLET, True), ("   [ ] other leagues", DIM)], room), None),
            (clip([("      #  ", DIM), ("Team".ljust(name_room), DIM), ("    P    GD   Pts", DIM)], room), None)]
@@ -286,13 +291,13 @@ def table(data, clubs, room):
 
 def news(items, clubs, room, now=None):
     if not items:
-        return [([("No news yet.", SOFT)], None)]
+        return _empty("No news yet")
     wanted = [name for _, name in clubs]
     mine = [i for i in items if names.mentions(i["headline"] + " " + i["about"], wanted)]
     out = []
     for name, group in (("Your clubs", mine), ("Leagues", [i for i in items if i not in mine])):
         if group:
-            out.append(_title(name))
+            out.append(_title(name, room, f"{len(group)} stor" + ("ies" if len(group) != 1 else "y")))
             out += [(clip([("  ",), (fit(i["headline"], room - 10), TEXT), (f"  {ago(i['published'], now)}", DIM)], room),
                      ("link", i["link"])) for i in group]
             out.append(([], None))

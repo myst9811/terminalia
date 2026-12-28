@@ -105,7 +105,9 @@ def parse_tour(data):
     rounds = [{"id": r.get("id") or "", "name": r.get("name") or "", "starts": _seconds(r.get("startsAt")),
                "ongoing": bool(r.get("ongoing")), "finished": bool(r.get("finished")), "url": r.get("url") or ""}
               for r in data.get("rounds") or ()]
-    default = data.get("defaultRoundId") or next((r["id"] for r in rounds if r["ongoing"]), rounds[-1]["id"] if rounds else "")
+    ongoing = next((r["id"] for r in rounds if r["ongoing"]), None)
+    finished = rounds and all(r["finished"] for r in rounds)
+    default = ongoing or (rounds[-1]["id"] if finished else "") or data.get("defaultRoundId") or (rounds[-1]["id"] if rounds else "")
     return {"id": tour.get("id") or "", "name": tour.get("name") or "", "group": group.get("name") or "",
             "parts": [(t.get("id") or "", t.get("name") or "") for t in group.get("tours") or ()],
             "rounds": rounds, "default": default, "url": tour.get("url") or ""}
